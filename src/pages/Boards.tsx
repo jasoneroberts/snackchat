@@ -27,7 +27,8 @@ const METRICS: { id: PeopleMetric; label: string; unit: string }[] = [
 ];
 
 // The board opens on the snack table (lad mode's "The Crunch") for everyone,
-// this week. While the app is open, whatever you pick stays picked when you
+// all time, so it always has something in it even on a quiet week. This week
+// and This month are one tap away. While the app is open, whatever you pick stays picked when you
 // move to another screen and back.
 interface View {
   kind: Kind;
@@ -35,18 +36,13 @@ interface View {
   period: BoardPeriod;
   metric: PeopleMetric;
   category: string; // a snack-type filter id (shared/typeFilters.ts)
-  // While true, an empty "This week" switches itself to All time. Any tap on a period ends that.
-  autoPeriod: boolean;
-  fellBack: boolean;
 }
 const DEFAULT_VIEW: View = {
   kind: "snacks",
   scope: "global",
-  period: "week",
+  period: "all",
   metric: "points",
   category: "",
-  autoPeriod: true,
-  fellBack: false,
 };
 
 export function Boards({ me }: { me: Me }) {
@@ -60,8 +56,7 @@ export function Boards({ me }: { me: Me }) {
   const filters = typeFilters(voice);
   const category = filterFor(voice, view.category);
 
-  const update = (change: Partial<View>) =>
-    setView((v) => ({ ...v, ...change, ...(change.period ? { autoPeriod: false, fellBack: false } : {}) }));
+  const update = (change: Partial<View>) => setView((v) => ({ ...v, ...change }));
 
   useEffect(() => {
     api<{ groups: GroupCard[] }>("/groups")
@@ -79,26 +74,15 @@ export function Boards({ me }: { me: Me }) {
     if (view.kind === "people") {
       setPeople(null);
       api<{ rows: PeopleRow[] }>(`/boards/people?${q}&metric=${view.metric}`)
-        .then((r) => {
-          if (view.autoPeriod && view.period === "week" && r.rows.every((row) => row.checkins === 0)) return fallBack();
-          setPeople(r.rows);
-        })
+        .then((r) => setPeople(r.rows))
         .catch((err) => setError(errorText(err)));
     } else {
       setSnacks(null);
       api<{ rows: SnackRow[] }>(`/boards/snacks?${q}&category=${category}${dietQuery(diets)}`)
-        .then((r) => {
-          if (view.autoPeriod && view.period === "week" && r.rows.length === 0) return fallBack();
-          setSnacks(r.rows);
-        })
+        .then((r) => setSnacks(r.rows))
         .catch((err) => setError(errorText(err)));
     }
   }, [view.kind, view.scope, view.period, view.metric, category, diets.join()]);
-
-  // Nothing this week yet: show All time instead, once, and say so.
-  function fallBack() {
-    setView((v) => ({ ...v, period: "all", autoPeriod: false, fellBack: true }));
-  }
 
   const scopeName = view.scope === "global" ? "Everyone" : groups.find((g) => g.id === view.scope)?.name ?? "Group";
   const periodName = PERIODS.find((p) => p.id === view.period)!.label.toLowerCase();
@@ -154,7 +138,6 @@ export function Boards({ me }: { me: Me }) {
         </>
       )}
 
-      {view.fellBack && <p className="small notice-inline no-margin">Nothing this week yet, so here's all time.</p>}
       <p className="small muted no-margin">
         {view.kind === "people"
           ? `${scopeName}, ${periodName}, ranked by ${metric.label.toLowerCase()}.`
