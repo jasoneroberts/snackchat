@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { CheckinForEdit, Liker } from "../../shared/types";
+import type { CheckinComment, CheckinForEdit, Liker } from "../../shared/types";
 import type { AppContext } from "../env";
 import { newId } from "../lib/crypto";
 import { blockedEitherWay } from "../lib/blocks";
@@ -11,6 +11,7 @@ import { joinWindow, listJoins } from "../lib/joins";
 import { overDailyLimit } from "../lib/limits";
 import { inBackground, pingAdmins } from "../lib/notify";
 import { notifyLike } from "../lib/likeAlerts";
+import { commentCount, deleteComment, listComments, notifyComment, validateComment } from "../lib/comments";
 import { notifySquads } from "../lib/squadAlerts";
 import { firstCheckinBonus, tellInviterAboutCheckin } from "../lib/referrals";
 import { newBadgesSafely } from "../lib/achievements";
@@ -358,6 +359,46 @@ checkins.delete("/:id/like", async (c) => {
   const db = c.env.DB;
   await db.prepare("DELETE FROM likes WHERE checkin_id = ? AND user_id = ?").bind(id, user.id).run();
   return c.json({ liked: false, likes: await likeCount(db, user.id, id) });
+});
+
+// Comments (lib/comments.ts). Anyone who can see a check-in can read and add
+// comments; the writer, the check-in's owner and admins can delete them.
+checkins.get("/:id/comments", async (c) => {
+  const user = currentUser(c);
+  const id = c.req.param("id");
+  if (!(await canSee(c.env.DB, user.id, id))) return c.json({ error: "Check-in not found." }, 404);
+  return c.json({ comments: await listComments(c.env.DB, user, id) });
+});
+
+// { body }. Sends back the new comment, and pushes a message to the
+// check-in's owner after the response has gone.
+checkins.post("/:id/comments", async (c) => {
+  const user = currentUser(c);
+  const id = c.req.param("id");
+  const db = c.env.DB;
+  if (!(await canSee(db, user.id, id))) return c.json({ error: "Check-in not found." }, 404);
+  const tooMany = await overDailyLimit(c, "comments");
+  if (tooMany) return c.json({ error: tooMany }, 429);
+  const parsed = validateComment(await c.req.json().catch(() => null));
+  if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+
+  const commentId = newId();
+  const at = now();
+  await db
+    .prepare("INSERT INTO comments (id, checkin_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(commentId, id, user.id, parsed.value, at)
+    .run();
+  inBackground(c, notifyComment(c.env, new URL(c.req.url).origin, id, user.id, parsed.value));
+  const comment: CheckinComment = { id: commentId, username: user.username, avatarId: user.avatar_id, body: parsed.value, createdAt: at, mine: true, canDelete: true };
+  return c.json({ comment, comments: await commentCount(db, user.id, id) }, 201);
+});
+
+checkins.delete("/:id/comments/:commentId", async (c) => {
+  const user = currentUser(c);
+  const id = c.req.param("id");
+  const db = c.env.DB;
+  if (!(await deleteComment(db, user, id, c.req.param("commentId")))) return c.json({ error: "Comment not found." }, 404);
+  return c.json({ ok: true, comments: await commentCount(db, user.id, id) });
 });
 
 // Bag the snack in someone's check-in to try later. When you check it in for

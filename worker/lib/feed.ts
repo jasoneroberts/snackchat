@@ -30,6 +30,7 @@ interface Row {
   tried: number;
   bags: number;
   tries: number;
+  comments: number;
 }
 
 export interface FeedFilter {
@@ -55,6 +56,8 @@ export async function listCheckins(db: D1Database, f: FeedFilter): Promise<FeedI
               -- Hearts, leaving out people the viewer can't see, so the count matches the list.
               (SELECT COUNT(*) FROM likes l WHERE l.checkin_id = c.id AND NOT ${blockedEitherWay("?1", "l.user_id")}) AS likes,
               EXISTS (SELECT 1 FROM likes l WHERE l.checkin_id = c.id AND l.user_id = ?1) AS liked,
+              -- Comments, again leaving out people the viewer can't see (lib/comments.ts).
+              (SELECT COUNT(*) FROM comments m WHERE m.checkin_id = c.id AND NOT ${blockedEitherWay("?1", "m.user_id")}) AS comments,
               -- For the "Bag it" button (lib/bagTips.ts): has the viewer bagged or tried this snack?
               EXISTS (SELECT 1 FROM explore_choices e WHERE e.user_id = ?1 AND e.snack_id = c.snack_id AND e.choice = 'saved') AS bagged,
               EXISTS (SELECT 1 FROM checkins x WHERE x.user_id = ?1 AND x.snack_id = c.snack_id) AS tried,
@@ -108,6 +111,7 @@ export async function listCheckins(db: D1Database, f: FeedFilter): Promise<FeedI
     tried: r.tried === 1,
     bags: r.bags,
     tries: r.tries,
+    comments: r.comments,
   }));
 }
 

@@ -600,3 +600,18 @@ button.cotw-side:disabled { cursor: default; }
    the real input takes no touches so the browser can't jump it on contact. */
 .swipe-range { touch-action: pan-y; padding: 6px 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .swipe-range input[type="range"] { pointer-events: none; display: block; margin: 0; }
+
+/* Comments on check-ins (components/Comments.tsx) */
+.comment-button { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; background: none; border: 0; padding: 4px; cursor: pointer; color: var(--muted); font: inherit; }
+.comment-button svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.comment-button.on { color: var(--ink); }
+.comment-button.on svg { fill: color-mix(in srgb, var(--orange) 35%, transparent); }
+.comments { display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 14px; border-top: 1px solid var(--line-soft); }
+.comment { display: flex; align-items: flex-start; gap: 8px; }
+.comment-main { min-width: 0; }
+.comment-bubble { background: var(--line-soft); border-radius: 14px; padding: 7px 11px; font-size: 0.9rem; overflow-wrap: anywhere; }
+.comment-body { white-space: pre-line; }
+.comment-meta { display: flex; align-items: center; gap: 10px; padding: 3px 4px 0; }
+.comment-meta .link-button { color: var(--muted); font-weight: 600; }
+.comment-form { display: flex; align-items: flex-end; gap: 8px; }
+.comment-form textarea { resize: none; padding: 8px 12px; font-size: 0.95rem; field-sizing: content; max-height: 140px; }

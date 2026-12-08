@@ -292,10 +292,10 @@ function Notifications({ me, onChanged }: { me: Me; onChanged: () => Promise<voi
               void run(async () => {
                 await api("/push/likes", { method: "PUT", body: { on } });
                 await onChanged();
-              }, on ? "Like messages on." : "Like messages off.");
+              }, on ? "Like and comment messages on." : "Like and comment messages off.");
             }}
           />
-          Tell me when someone likes my check-in or welcomes me
+          Tell me when someone likes or comments on my check-in, or welcomes me
         </label>
       )}
       {state === "on" && (

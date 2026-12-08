@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { attributeLabel, attributesFor, getCategory } from "../../shared/catalogue";
 import type { FeedItem } from "../../shared/types";
 import { rating, timeAgo } from "../lib/format";
@@ -6,6 +6,7 @@ import { useVoice } from "../lib/voice";
 import { Avatar } from "./Avatar";
 import { BagCount, BagIt } from "./BagIt";
 import { personCrownLabel, useCrowns } from "../lib/crowns";
+import { CommentButton, CommentsPanel } from "./Comments";
 import { Likes } from "./Likes";
 import { Link } from "./Link";
 import { PhotoViewer } from "./PhotoViewer";
@@ -36,9 +37,18 @@ export function CheckinCard({
   const close = useCallback(() => setViewing(false), []);
   const photoUrl = `/api/photos/${item.photoId}`;
   const chips = attributesFor(item.snack.category).filter((a) => item.attributes[a.key] !== undefined);
+  // Comments open under the card. A comment push opens /me?comments=<id>, so
+  // that check-in starts with its comments showing.
+  const [fromPush] = useState(() => new URLSearchParams(window.location.search).get("comments") === item.id);
+  const [commentsOpen, setCommentsOpen] = useState(fromPush);
+  const [commentCount, setCommentCount] = useState(item.comments ?? 0); // ?? 0: feeds saved offline before comments existed
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (fromPush) card.current?.scrollIntoView({ block: "start" });
+  }, [fromPush]);
 
   return (
-    <article className="checkin">
+    <article className="checkin" ref={card}>
       <header className="checkin-head">
         <Link href={`/u/${item.username}`} className="plain">
           <Avatar
@@ -104,9 +114,10 @@ export function CheckinCard({
         </div>
       )}
 
-      {/* The heart, then Edit and Delete on your own check-ins or Report on everyone else's. */}
+      {/* The heart and comments, then Edit and Delete on your own check-ins or Report on everyone else's. */}
       <div className="checkin-actions">
         <Likes item={item} />
+        <CommentButton count={commentCount} open={commentsOpen} onClick={() => setCommentsOpen((o) => !o)} />
         {/* Bag someone else's snack to try; on your own, how many bagged it from you. */}
         {mine ? <BagCount item={item} /> : <BagIt item={item} />}
         {mine && (
@@ -127,6 +138,7 @@ export function CheckinCard({
         )}
         {!mine && <ReportButton type="checkin" id={item.id} className="checkin-report" />}
       </div>
+      {commentsOpen && <CommentsPanel checkinId={item.id} onCount={setCommentCount} focus={!fromPush} />}
     </article>
   );
 }

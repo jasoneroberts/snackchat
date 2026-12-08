@@ -21,6 +21,18 @@ export interface FeedItem {
   tried: boolean; // the viewer has checked this snack in themselves
   bags: number; // own check-ins only: people who bagged the snack from it (else 0)
   tries: number; // own check-ins only: of those, people who then tried it (else 0)
+  comments: number; // comments from people the viewer can see
+}
+
+/** A comment on a check-in (worker/lib/comments.ts). */
+export interface CheckinComment {
+  id: string;
+  username: string;
+  avatarId: string | null;
+  body: string;
+  createdAt: number; // Unix seconds
+  mine: boolean; // the viewer wrote it
+  canDelete: boolean; // the viewer wrote it, owns the check-in, or is an admin
 }
 
 /** Someone who hearted a check-in. */
@@ -277,7 +289,7 @@ export interface HealthSummary {
 
 // Admin Reports page: one entry per reported thing, with every report about it.
 export interface AdminReport {
-  targetType: "checkin" | "user" | "snack";
+  targetType: "checkin" | "user" | "snack" | "comment";
   targetId: string;
   reports: { reason: string; note: string | null; reporter: string; createdAt: number }[];
   checkin?: {
@@ -291,6 +303,7 @@ export interface AdminReport {
   };
   user?: { username: string; avatarId: string | null; checkins: number; joinedAt: number; isAdmin: boolean };
   snack?: { id: string; name: string; brand: string | null; status: string };
+  comment?: { username: string; body: string; snackName: string; checkinBy: string; createdAt: number };
 }
 
 /** One of your own check-ins, loaded to edit it. */
