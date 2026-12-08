@@ -213,6 +213,8 @@ function SnackEditor({ snack, others, onSaved }: { snack: AdminSnackRow; others:
 
       {snack.status !== "rejected" && <MergeInto snack={snack} others={others} busy={busy} run={run} onMerged={onSaved} />}
 
+      <SnackBarcodes snackId={snack.id} busy={busy} run={run} />
+
       <div>
         <div className="field-label">Photos</div>
         {photos && photos.length > 1 && (
@@ -372,6 +374,49 @@ function MergeInto({
           Merge
         </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The packet barcodes on a snack (added when people scan one). A wrong one,
+ * say a scan tied to the wrong flavour, can be taken off here; the next
+ * person to scan that packet is asked which snack it is again.
+ */
+function SnackBarcodes({ snackId, busy, run }: { snackId: string; busy: boolean; run: (work: () => Promise<unknown>) => Promise<boolean> }) {
+  const [codes, setCodes] = useState<{ code: string; addedBy: string | null; createdAt: number }[] | null>(null);
+  const id = encodeURIComponent(snackId);
+
+  useEffect(() => {
+    api<{ barcodes: { code: string; addedBy: string | null; createdAt: number }[] }>(`/admin/snacks/${id}/barcodes`)
+      .then((d) => setCodes(d.barcodes))
+      .catch(() => setCodes([]));
+  }, [id]);
+
+  const remove = async (code: string) => {
+    if (!confirm(`Take barcode ${code} off this snack?`)) return;
+    if (await run(() => api(`/admin/snacks/${id}/barcodes/${code}`, { method: "DELETE" }))) {
+      setCodes((list) => list?.filter((b) => b.code !== code) ?? null);
+    }
+  };
+
+  if (!codes || codes.length === 0) return null;
+  return (
+    <div>
+      <div className="field-label">Barcodes</div>
+      <ul className="plain-list small">
+        {codes.map((b) => (
+          <li key={b.code} className="row">
+            <span className="grow">
+              <code>{b.code}</code>
+              <span className="muted"> {b.addedBy ? `by ${b.addedBy} ` : ""}{timeAgo(b.createdAt)}</span>
+            </span>
+            <button type="button" className="link-button" disabled={busy} onClick={() => remove(b.code)}>
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
