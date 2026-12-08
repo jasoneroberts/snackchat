@@ -53,3 +53,99 @@ export function rankMatches<T extends Candidate>(candidates: T[]): (T & { match:
     })
     .sort((a, b) => b.match - a.match || b.rating - a.rating || a.id.localeCompare(b.id));
 }
+
+// ---------------------------------------------------------------------------
+// Taste learned from your own check-ins.
+//
+// Most people never set the taste sliders by hand, so Explore also works one
+// out from what they've already rated. The idea: your taste for a snack type
+// is "what the snacks you enjoyed were like". Each of your check-ins has the
+// sliders you gave that snack (how salty, how crunchy...) and your overall
+// stars. We average those sliders, counting each check-in by how much you
+// liked it, so a 5-star favourite pulls your taste towards it much harder
+// than a 3-star "it's fine", and anything 2.5 stars or under doesn't count.
+
+/** One of your check-ins, as Explore needs it. */
+export interface RatedCheckin {
+  snackId: string;
+  category: string;
+  overall: number; // 0.25 to 5 stars
+  attributes: Record<string, number>; // your sliders for it, 1-5
+}
+
+/** Stars at or under this don't shape your taste at all. */
+export const LIKED_ABOVE = 2.5;
+/** How many liked check-ins of a type (with sliders) before we'll guess your taste for it. */
+export const MIN_LIKED = 2;
+
+/** How much one check-in counts: 0 for 2.5 stars or under, then 0.5 at 3 stars up to 2.5 at 5 stars. */
+export const likeWeight = (overall: number) => Math.max(0, overall - LIKED_ABOVE);
+
+/**
+ * Your taste per snack type, learned from your check-ins: { crisps: { salt: 4.2, ... } }.
+ * Types with fewer than MIN_LIKED liked, slider-rated check-ins are left out,
+ * because two data points are the least that says anything. Values keep one
+ * decimal place; matchScore is happy with in-between values.
+ */
+export function learnTastes(checkins: RatedCheckin[]): Record<string, Preferences> {
+  const byType = new Map<string, RatedCheckin[]>();
+  for (const c of checkins) {
+    if (likeWeight(c.overall) <= 0 || Object.keys(c.attributes).length === 0) continue;
+    byType.set(c.category, [...(byType.get(c.category) ?? []), c]);
+  }
+  const tastes: Record<string, Preferences> = {};
+  for (const [category, liked] of byType) {
+    if (liked.length < MIN_LIKED) continue;
+    const sum: Record<string, number> = {};
+    const weight: Record<string, number> = {};
+    for (const c of liked) {
+      const w = likeWeight(c.overall);
+      for (const [key, value] of Object.entries(c.attributes)) {
+        sum[key] = (sum[key] ?? 0) + w * value;
+        weight[key] = (weight[key] ?? 0) + w;
+      }
+    }
+    tastes[category] = Object.fromEntries(Object.keys(sum).map((k) => [k, Math.round((sum[k] / weight[k]) * 10) / 10]));
+  }
+  return tastes;
+}
+
+/**
+ * The taste Explore matches on for each type: the one you set by hand where
+ * there is one (you told us, so that wins), otherwise the learned one.
+ */
+export function effectiveTastes(set: Record<string, Preferences>, learned: Record<string, Preferences>): Record<string, Preferences> {
+  return { ...learned, ...set };
+}
+
+/** A snack you rated highly, with everyone's average sliders for it. */
+export interface Favourite {
+  id: string;
+  name: string;
+  category: string;
+  averages: Record<string, number>;
+}
+
+/** Your favourites are snacks you gave at least this many stars. */
+export const FAVOURITE_STARS = 4;
+/** How alike two snacks' bars must be (0-1) for "Because you loved X". */
+export const ALIKE = 0.8;
+
+/**
+ * "Because you loved X": of your favourites of the same type, the one whose
+ * community bars look most like this snack's. Uses the same 0-1 score as
+ * matching, with the favourite's bars standing in for your taste. Null when
+ * nothing is alike enough, so we never give a made-up reason.
+ */
+export function closestFavourite(
+  snack: { category: string; averages: Record<string, number> },
+  favourites: Favourite[],
+): { id: string; name: string } | null {
+  let best: { id: string; name: string; score: number } | null = null;
+  for (const f of favourites) {
+    if (f.category !== snack.category) continue;
+    const score = matchScore(f.averages, snack.averages);
+    if (score !== null && score >= ALIKE && (!best || score > best.score)) best = { id: f.id, name: f.name, score };
+  }
+  return best && { id: best.id, name: best.name };
+}

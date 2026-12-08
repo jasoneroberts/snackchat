@@ -133,6 +133,12 @@ export function Profile({
         </Link>
       )}
 
+      {isMe && (
+        <Link href="/want-to-try" className="button secondary">
+          {t("title.wantToTry")}
+        </Link>
+      )}
+
       {data.achievements && <Achievements data={data.achievements} username={data.profile.username} isMe={isMe} />}
 
       {isMe && <InviteFriends username={me.username} />}

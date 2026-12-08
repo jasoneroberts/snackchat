@@ -99,15 +99,48 @@ export const LINES = {
     grownup: "No more suggestions right now. Check back once more snacks have been rated.",
     lad: "You've cleared the lot. Check back when there's more {snack} about.",
   },
-  "explore.save": { grownup: "Save to try", lad: "Bag it" },
+  "explore.save": { grownup: "Want to try", lad: "Bag it" },
   "explore.discard": { grownup: "Ignore", lad: "Ignore" },
-  "explore.saved": { grownup: "Saved to try", lad: "Bagged for later" },
+  "explore.saved": { grownup: "On your list", lad: "Bagged for later" },
+  "explore.learnedNote": {
+    grownup: "Worked out from the snacks you've rated well. Set your own taste any time and that's used instead.",
+    lad: "Worked out from the {snack} you rated. Set your own poison and we'll use that instead.",
+  },
+  "explore.because": { grownup: "Because you loved {name}", lad: "Cos you loved {name}" },
+
+  // Want to try (src/pages/WantToTry.tsx). Same list as "Bag it" and Explore's saves.
+  "title.wantToTry": { grownup: "Want to try", lad: "Bagged for later" },
+  "wish.empty": {
+    grownup: "Nothing on your list yet. Tap \"Want to try\" on a snack, a suggestion or a friend's check-in and it lands here.",
+    lad: "Nothing bagged yet. Hit \"Bag it\" on any {snack} you fancy and it lands here.",
+  },
+  "wish.squads": { grownup: "Your squads loved these", lad: "The lads rate these" },
+  "wish.squadsNote": {
+    grownup: "Rated 4★ or more by people in your squads, and you haven't had them yet.",
+    lad: "Your squads gave these 4★ or more and you've not had them. Sort it out.",
+  },
+  "wish.noSquads": { grownup: "Join a squad to see what your mates rate highly.", lad: "Get in a squad to see what the lads rate." },
+  "wish.from": { grownup: "from {name}'s check-in", lad: "off {name}" },
+
+  // "You'd probably like…" (src/components/PicksCard.tsx and the snack page)
+  "picks.title": { grownup: "You'd probably like…", lad: "You'd smash these" },
+  "picks.more": { grownup: "More suggestions", lad: "More on The Hunt" },
+  "picks.hide": { grownup: "Hide for a week", lad: "Not now" },
+  "snack.match": { grownup: "{n}% your taste", lad: "{n}% your poison" },
+  "snack.matchNote": {
+    grownup: "How close everyone's bars for this are to the taste you set.",
+    lad: "How close everyone's bars are to your poison.",
+  },
+  "snack.matchNoteLearned": {
+    grownup: "How close everyone's bars for this are to the snacks you've rated well.",
+    lad: "How close this is to the {snack} you rated well.",
+  },
   "explore.rejected": { grownup: "Ignored", lad: "Ignored" },
   "explore.tried": { grownup: "Check in", lad: "Log it" },
 
   // "Bag it" under someone's check-in (src/components/BagIt.tsx)
   "bag.hint": {
-    grownup: "Saved. Try it and {name} gets +{pts} pts for the tip.",
+    grownup: "Added to Want to try. Try it and {name} gets +{pts} pts for the tip.",
     lad: "Bagged. Get one down you and {name} pockets +{pts} pts.",
   },
   "bag.count": { grownup: "{n} saved it to try", lad: "{n} bagged it" },

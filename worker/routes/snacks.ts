@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { getCategory } from "../../shared/catalogue";
-import type { SnackSummary } from "../../shared/types";
+import type { SnackPage, SnackSummary } from "../../shared/types";
 import type { AppContext } from "../env";
 import { newId } from "../lib/crypto";
 import { currentUser } from "../lib/currentUser";
@@ -8,6 +8,8 @@ import { overDailyLimit } from "../lib/limits";
 import { BOARD_AVG_SQL, rankingAverage } from "../lib/boards";
 import { pingAdmins } from "../lib/notify";
 import { listCheckins } from "../lib/feed";
+import { matchScore } from "../lib/explore";
+import { getTastes } from "../lib/tastes";
 import { LATEST_PHOTO } from "../lib/photoSql";
 import { searchPatterns } from "../lib/search";
 import { validateSnackFields } from "../lib/validation";
@@ -150,7 +152,7 @@ snacks.get("/:id", async (c) => {
     }>();
   if (!snack || snack.status === "rejected") return c.json({ error: "Snack not found." }, 404);
 
-  const [stats, attrs, rank, checkins] = await Promise.all([
+  const [stats, attrs, rank, checkins, mine, tastes] = await Promise.all([
     db
       .prepare("SELECT COUNT(*) AS count, AVG(overall) AS avg FROM checkins WHERE snack_id = ? AND scored = 1")
       .bind(id)
@@ -177,7 +179,22 @@ snacks.get("/:id", async (c) => {
       .bind(snack.category, id)
       .first<{ rank: number; total: number }>(),
     listCheckins(db, { viewerId: user.id, snackId: id, limit: 20 }),
+    // Has the viewer had it, and is it on their Want to try list?
+    db
+      .prepare(
+        `SELECT EXISTS (SELECT 1 FROM checkins WHERE user_id = ?1 AND snack_id = ?2) AS tried,
+                EXISTS (SELECT 1 FROM explore_choices WHERE user_id = ?1 AND snack_id = ?2 AND choice = 'saved') AS saved`,
+      )
+      .bind(user.id, id)
+      .first<{ tried: number; saved: number }>(),
+    getTastes(db, user.id),
   ]);
+  const attributes = Object.fromEntries(attrs.results.map((a) => [a.attribute, a.avg]));
+  const tried = mine?.tried === 1;
+  // "82% your taste": only for snacks you haven't had, since for those you
+  // already know. Same score as Explore's suggestions.
+  const taste = tastes.effective[snack.category];
+  const match = !tried && taste ? matchScore(taste, attributes) : null;
 
   return c.json({
     snack: {
@@ -194,8 +211,9 @@ snacks.get("/:id", async (c) => {
     count: stats?.count ?? 0,
     // A lone rating is averaged with the stand-in 2.5, as on the Table (lib/boards.ts).
     avg: stats?.avg == null ? null : rankingAverage(stats.avg, stats.count).avg,
-    attributes: Object.fromEntries(attrs.results.map((a) => [a.attribute, a.avg])),
+    attributes,
     rank: rank ? { position: rank.rank, of: rank.total } : null,
     checkins,
-  });
+    forYou: { tried, saved: mine?.saved === 1, match, learned: !tastes.set[snack.category] },
+  } satisfies SnackPage);
 });

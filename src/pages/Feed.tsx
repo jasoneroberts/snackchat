@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { FeedItem, JoinedItem } from "../../shared/types";
 import { api, errorText, type Me } from "../api";
 import { CheckinCard } from "../components/CheckinCard";
@@ -8,6 +8,10 @@ import { useVoice } from "../lib/voice";
 import { YourWeekCard } from "../components/YourWeekCard";
 import { JoinedLine } from "../components/JoinedLine";
 import { mixFeed } from "../lib/feedMix";
+import { PicksCard } from "../components/PicksCard";
+
+/** "You'd probably like…" sits this many entries down the feed, so check-ins still come first. */
+const PICKS_AFTER = 3;
 
 export function Feed({ me, onChanged }: { me: Me; onChanged: () => void }) {
   const [items, setItems] = useState<FeedItem[] | null>(null);
@@ -57,13 +61,17 @@ export function Feed({ me, onChanged }: { me: Me; onChanged: () => void }) {
         </div>
       )}
       {/* Check-ins and "joined Crunchd" lines together, newest first. */}
-      {mixFeed(items, joins).map((entry) =>
-        entry.kind === "checkin" ? (
-          <CheckinCard key={entry.item.id} item={entry.item} mine={entry.item.username === me.username} onDelete={remove} />
-        ) : (
-          <JoinedLine key={`joined:${entry.item.username}`} item={entry.item} mine={entry.item.username === me.username} />
-        ),
-      )}
+      {mixFeed(items, joins).map((entry, i, all) => (
+        <Fragment key={entry.kind === "checkin" ? entry.item.id : `joined:${entry.item.username}`}>
+          {entry.kind === "checkin" ? (
+            <CheckinCard item={entry.item} mine={entry.item.username === me.username} onDelete={remove} />
+          ) : (
+            <JoinedLine item={entry.item} mine={entry.item.username === me.username} />
+          )}
+          {/* After the third entry, or after the last one in a short feed. */}
+          {i === Math.min(PICKS_AFTER, all.length) - 1 && <PicksCard />}
+        </Fragment>
+      ))}
       {next && (
         <button
           type="button"
