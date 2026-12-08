@@ -19,6 +19,7 @@ import {
 import { listCheckins, nextCursor, parseCursor } from "../lib/feed";
 import { BOARD_AVG_SQL } from "../lib/boards";
 import { LATEST_PHOTO } from "../lib/photoSql";
+import { MAX_PREVIEW_BYTES, previewInfo, savePreview } from "../lib/squadPreview";
 
 export const groups = new Hono<AppContext>();
 
@@ -282,6 +283,28 @@ groups.get("/:id", async (c) => {
     favourite: favourite ?? null,
   };
   return c.json(page);
+});
+
+// What the squad's invite picture should show, for members. The app draws
+// it and uploads it below when `ready` is false (lib/squadPreview.ts).
+groups.get("/:id/preview", async (c) => {
+  const user = currentUser(c);
+  const g = await membership(c.env.DB, c.req.param("id"), user.id);
+  if (!g) return c.json({ error: "Group not found." }, 404);
+  return c.json(await previewInfo(c.env.DB, c.env.PHOTOS, g));
+});
+
+// A member's phone uploading the picture it drew: the JPEG is the body.
+groups.put("/:id/preview/:version", async (c) => {
+  const user = currentUser(c);
+  const g = await membership(c.env.DB, c.req.param("id"), user.id);
+  if (!g) return c.json({ error: "Group not found." }, 404);
+  if (Number(c.req.header("Content-Length") ?? 0) > MAX_PREVIEW_BYTES) return c.json({ error: "That picture is too big." }, 400);
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  const info = await previewInfo(c.env.DB, c.env.PHOTOS, g);
+  const result = await savePreview(c.env.PHOTOS, info, g.id, c.req.param("version"), bytes);
+  if (!result.ok) return c.json({ error: result.error }, result.status);
+  return c.json({ image: result.image }, 201);
 });
 
 // Recent check-ins by the group's members, newest first, all snack types.

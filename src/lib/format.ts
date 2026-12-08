@@ -17,6 +17,9 @@ export function initials(username: string): string {
   return username.slice(0, 2).toUpperCase();
 }
 
+/** A squad's letters: "Roberts snacks" → "RS". Emoji and punctuation are skipped. */
+export const groupInitials = (name: string) => initials(name.replace(/[^A-Za-z0-9 ]/g, "").replace(/\s+/g, "_"));
+
 const AVATAR_COLOURS = ["#F9C784", "#F6B8A8", "#CFE4F7", "#D9E6B8", "#F7C9DD", "#E9CFA3", "#D9B8A5", "#CDEBD3"];
 
 /** The same person always gets the same avatar colour. */
