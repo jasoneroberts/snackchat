@@ -25,6 +25,8 @@ export type Metric =
   | "scampi_low" // times you rated Scampi Fries 2 or under
   | "scampi_high" // times you rated Scampi Fries 4.5 or more
   | "streak" // best weekly streak ever
+  | "challenges" // monthly challenges completed (shared/challenges.ts)
+  | "sweeps" // months with all three challenges completed
   | "secret" // never counted: given out by a hidden game (see SECRET_BADGES)
   | "wingit"; // a Last Crisp score, sent by the game when a round ends (see WINGIT_BADGES)
 
@@ -62,6 +64,9 @@ export const BADGES: BadgeDef[] = [
   { id: "trendsetter", name: "Trendsetter", emoji: "📣", description: "Get 10 people to try a snack they bagged from your check-ins.", metric: "tips", goal: 10 },
   { id: "scampi_sceptic", name: "Scampi Fries Sceptic", emoji: "🤨", description: "Rate Scampi Fries 2 stars or under.", metric: "scampi_low", goal: 1 },
   { id: "scampi_disciple", name: "Scampi Fries Disciple", emoji: "🦐", description: "Rate Scampi Fries 4.5 stars or more.", metric: "scampi_high", goal: 1 },
+  { id: "challenge_accepted", name: "Challenge Accepted", emoji: "🎟️", description: "Finish a monthly challenge.", metric: "challenges", goal: 1 },
+  { id: "clean_sweep", name: "Clean Sweep", emoji: "🧹", description: "Finish all three challenges in one month.", metric: "sweeps", goal: 1 },
+  { id: "challenge_hunter", name: "Challenge Hunter", emoji: "🏹", description: "Finish 10 monthly challenges.", metric: "challenges", goal: 10 },
   { id: "on_a_roll", name: "On a Roll", emoji: "🔥", description: "Check in 4 weeks in a row.", metric: "streak", goal: 4 },
   { id: "crunch_machine", name: "Crunch Machine", emoji: "⚙️", description: "Check in 12 weeks in a row.", metric: "streak", goal: 12 },
   {
@@ -109,6 +114,8 @@ export interface Streak {
 export interface AchievementsPage {
   streak: Streak;
   badges: BadgeState[];
+  /** Monthly challenge Chieves won, newest first (shared/challenges.ts). */
+  challengeWins?: BadgeState[];
 }
 
 // Weeks ---------------------------------------------------------------------

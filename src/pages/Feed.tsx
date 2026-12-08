@@ -6,6 +6,7 @@ import { Link } from "../components/Link";
 import { ChampionsCard } from "../components/ChampionsCard";
 import { useVoice } from "../lib/voice";
 import { YourWeekCard } from "../components/YourWeekCard";
+import { ChallengesCard } from "../components/ChallengesCard";
 import { JoinedLine } from "../components/JoinedLine";
 import { mixFeed } from "../lib/feedMix";
 
@@ -47,6 +48,7 @@ export function Feed({ me, onChanged }: { me: Me; onChanged: () => void }) {
     <div className="page stack">
       <ChampionsCard />
       <YourWeekCard />
+      <ChallengesCard />
       {items.length === 0 && (
         <div className="empty">
           <h2>{t("feed.emptyTitle")}</h2>

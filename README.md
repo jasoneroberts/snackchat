@@ -63,6 +63,7 @@ One Worker serves both: requests to `/api/*` run the Hono app in
 | `POST /api/admin/demo/photos/:snackId` | Admins: fetch one snack's pack photo from Open Food Facts for the demo check-ins. |
 | `GET /api/boards/people` | Leaderboard of people. `scope` (global or a group id), `period` (week, month, all), `metric` (points, checkins, snacks). Top 50 plus you. |
 | `GET /api/boards/snacks` | Top rated snacks by weighted rating. `scope`, `period`, optional `category`. |
+| `GET /api/challenges` | This month's three challenges and your progress. Finishing one earns a Chieve (`challenge:YYYY-MM:id` in `user_badges`). List and rotation in `shared/challenges.ts`. |
 
 Group boards are worked out on request from check-ins and the points ledger,
 so changing a group's settings never loses history. Weekly boards run from

@@ -25,6 +25,8 @@ import {
   type Streak,
 } from "../../shared/achievements";
 import { REVIEW_BONUS_CHARS } from "../../shared/catalogue";
+import { CHALLENGE_PREFIX, CHALLENGES_PER_MONTH } from "../../shared/challenges";
+import { challengeWins, checkChallenges } from "./challenges";
 import type { Env } from "../env";
 import { periodStart } from "./groups";
 import { pushToUser } from "./notify";
@@ -58,7 +60,12 @@ export async function progressFor(db: D1Database, userId: string, nowSeconds: nu
          (SELECT COUNT(*) FROM referrals WHERE inviter_id = ?1) AS invites,
          (SELECT COUNT(*) FROM bag_tips WHERE tipper_id = ?1) AS tips,
          (SELECT COUNT(*) FROM checkins WHERE user_id = ?1 AND scored = 1 AND snack_id = '${SCAMPI_FRIES}' AND overall <= 2) AS scampi_low,
-         (SELECT COUNT(*) FROM checkins WHERE user_id = ?1 AND scored = 1 AND snack_id = '${SCAMPI_FRIES}' AND overall >= 4.5) AS scampi_high`,
+         (SELECT COUNT(*) FROM checkins WHERE user_id = ?1 AND scored = 1 AND snack_id = '${SCAMPI_FRIES}' AND overall >= 4.5) AS scampi_high,
+         (SELECT COUNT(*) FROM user_badges WHERE user_id = ?1 AND badge_id LIKE '${CHALLENGE_PREFIX}%') AS challenges,
+         -- Months with all three challenges done. The id is challenge:YYYY-MM:name,
+         -- so characters 11 to 17 are the month.
+         (SELECT COUNT(*) FROM (SELECT 1 FROM user_badges WHERE user_id = ?1 AND badge_id LIKE '${CHALLENGE_PREFIX}%'
+             GROUP BY SUBSTR(badge_id, 11, 7) HAVING COUNT(*) >= ${CHALLENGES_PER_MONTH})) AS sweeps`,
     )
     .bind(userId)
     .first<Record<string, number>>();
@@ -88,7 +95,12 @@ export async function progressFor(db: D1Database, userId: string, nowSeconds: nu
 
 
 /** Write badges to someone's name. INSERT OR IGNORE, so giving one twice does nothing. */
-function awardStatements(db: D1Database, userId: string, badges: BadgeDef[], nowSeconds: number): D1PreparedStatement[] {
+export function awardStatements(
+  db: D1Database,
+  userId: string,
+  badges: Pick<BadgeDef, "id" | "name" | "description">[],
+  nowSeconds: number,
+): D1PreparedStatement[] {
   return badges.flatMap((b) => [
     // The badges table needs a row for each badge before anyone can hold it.
     db.prepare("INSERT OR IGNORE INTO badges (id, name, description, points) VALUES (?, ?, ?, 0)").bind(b.id, b.name, b.description),
@@ -116,9 +128,10 @@ export async function checkAchievements(
   userId: string,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): Promise<{ page: AchievementsPage; newly: BadgeState[] }> {
-  const [{ counts, streak }, held] = await Promise.all([
+  const [{ counts, streak }, held, wins] = await Promise.all([
     progressFor(db, userId, nowSeconds),
     db.prepare("SELECT badge_id, earned_at FROM user_badges WHERE user_id = ?").bind(userId).all<{ badge_id: string; earned_at: number }>(),
+    challengeWins(db, userId),
   ]);
   const earned = new Map(held.results.map((r) => [r.badge_id, r.earned_at]));
 
@@ -131,7 +144,7 @@ export async function checkAchievements(
   const badges = BADGES.filter((b) => !b.hidden || earned.has(b.id)).map((b) =>
     toState(b, b.metric in counts ? Math.min(counts[b.metric as Counted], b.goal) : null, earned.get(b.id) ?? null),
   );
-  return { page: { streak, badges }, newly: badges.filter((b) => reached.some((r) => r.id === b.id)) };
+  return { page: { streak, badges, challengeWins: wins }, newly: badges.filter((b) => reached.some((r) => r.id === b.id)) };
 }
 
 /**
@@ -180,7 +193,10 @@ export async function awardWingItBadges(
  */
 export async function newBadgesSafely(db: D1Database, userId: string, nowSeconds?: number): Promise<BadgeState[]> {
   try {
-    return (await checkAchievements(db, userId, nowSeconds)).newly;
+    // Challenges first, so a Chieve won just now counts towards
+    // Challenge Accepted and Clean Sweep in the same go.
+    const challenges = (await checkChallenges(db, userId, nowSeconds)).newly;
+    return [...challenges, ...(await checkAchievements(db, userId, nowSeconds)).newly];
   } catch (err) {
     console.error("[badges] check failed", err);
     return [];

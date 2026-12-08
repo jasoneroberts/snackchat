@@ -42,6 +42,26 @@ export function Achievements({ data, username, isMe }: { data: AchievementsPage;
         ))}
       </div>
 
+      {/* Monthly challenge Chieves, newest first (shared/challenges.ts). Only once there are some. */}
+      {!!data.challengeWins?.length && (
+        <>
+          <div className="row-between">
+            <h3 className="section-title no-margin badge-subtitle">Monthly challenges</h3>
+            <span className="small muted">{data.challengeWins.length} won</span>
+          </div>
+          <div className="badge-grid">
+            {data.challengeWins.map((b) => (
+              <button key={b.id} type="button" className="badge-cell earned" onClick={() => setOpen(b)}>
+                <span className="badge-medal" aria-hidden="true">
+                  {b.emoji}
+                </span>
+                <span className="badge-name">{b.name}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
       {open && (
         <div className="sheet-backdrop" onClick={() => setOpen(null)}>
           <div className="sheet stack-sm centre" role="dialog" aria-modal="true" aria-label={open.name} onClick={(e) => e.stopPropagation()}>

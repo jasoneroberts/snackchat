@@ -37,6 +37,8 @@ import { achievements } from "./routes/achievements";
 import { champions } from "./routes/champions";
 import { week } from "./routes/week";
 import { joins } from "./routes/joins";
+import { challenges } from "./routes/challenges";
+import { sendNewMonthPushes } from "./lib/challenges";
 
 // Where the app lives, for push messages sent from the cron (no request to read it from).
 const appOrigin = (env: Env) => (env.CANONICAL_HOST ? `https://${env.CANONICAL_HOST}` : "https://snackchat.jasoneroberts.workers.dev");
@@ -86,6 +88,7 @@ app.route("/achievements", achievements);
 app.route("/champions", champions);
 app.route("/week", week);
 app.route("/joins", joins);
+app.route("/challenges", challenges);
 
 app.get("/me", async (c) => {
   const user = c.get("user");
@@ -212,6 +215,12 @@ async function scheduled(controller: ScheduledController, env: Env, ctx: Executi
       // Sunday: a nudge for anyone whose weekly streak ends at midnight.
       const nudged = at.getUTCDay() === 0 ? await sendStreakNudges(env, appOrigin(env), now) : new Set<string>();
       if (nudged.size) console.log(`[streaks] nudged ${nudged.size}`);
+      // The 1st: this month's new challenges. One push each, so the
+      // ordinary reminder below skips anyone already pushed.
+      if (at.getUTCDate() === 1) {
+        for (const id of await sendNewMonthPushes(env, appOrigin(env), now, nudged)) nudged.add(id);
+        console.log(`[challenges] new month pushes sent, ${nudged.size} pushed in all`);
+      }
       const reminded = await sendReminders(env, appOrigin(env), now, nudged);
       console.log(`[reminders] sent to ${reminded}`);
     }
