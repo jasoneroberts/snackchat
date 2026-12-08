@@ -60,10 +60,13 @@
     "APP_NAME": "Crunchd",
     // The one address people should use; others redirect here.
     "CANONICAL_HOST": "getcrunchd.com",
-    // "log" prints verification links to the Worker logs (wrangler tail);
-    // "resend" sends real email and needs RESEND_API_KEY and EMAIL_FROM.
-    "EMAIL_MODE": "log",
-    "EMAIL_FROM": "Crunchd <hello@example.com>",
+    // "resend" sends real email through Resend (recovery emails, PIN reset
+    // links, new sign-in alerts) once the RESEND_API_KEY secret is set and
+    // getcrunchd.com is verified in Resend. Until the key is set, emails are
+    // written to the Worker logs instead, and the recovery email parts of the
+    // app stay hidden. "log" forces logs only.
+    "EMAIL_MODE": "resend",
+    "EMAIL_FROM": "Crunchd <hello@getcrunchd.com>",
     // Sign in with a name and a PIN instead of email and password. Anyone
     // can join; new accounts pass the Turnstile bot check first, so the real
     // Turnstile keys must be set (TURNSTILE_SECRET_KEY on the Worker and

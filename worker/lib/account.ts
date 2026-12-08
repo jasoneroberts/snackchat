@@ -96,10 +96,10 @@ export async function exportAccount(db: D1Database, userId: string, origin: stri
       .then((r) => r.results);
 
   const [account] = await all(
-    `SELECT id, username, CASE WHEN email LIKE '%.invalid' THEN NULL ELSE email END AS email, email_verified, country,
+    `SELECT id, username, CASE WHEN email LIKE '%.invalid' THEN NULL ELSE email END AS email, email_verified, recovery_email, country,
             is_private, voice, created_at FROM users WHERE id = ?`,
   );
-  const [checkins, attributes, photos, points, groups, follows, tastes, explore, badges, snacks, reports, blocks, likes, welcomes, invites, tips, votes, usage] = await Promise.all([
+  const [checkins, attributes, photos, points, groups, follows, tastes, explore, badges, snacks, reports, blocks, likes, welcomes, invites, tips, votes, usage, devices] = await Promise.all([
     all(
       `SELECT c.id, s.name AS snack, s.brand, c.overall, c.review, c.venue_text AS venue, c.paired_with, c.created_at
          FROM checkins c JOIN snacks s ON s.id = c.snack_id WHERE c.user_id = ? ORDER BY c.created_at`,
@@ -152,6 +152,8 @@ export async function exportAccount(db: D1Database, userId: string, origin: stri
     // Days they opened the app, Last Crisp games and shares (for the admin Stats
     // page). day = days since 1970. Empty if that table isn't there yet.
     all("SELECT day, feature, times FROM app_usage WHERE user_id = ? ORDER BY day").catch(() => []),
+    // Devices you've signed in on (Settings > Keep your account safe).
+    all("SELECT label, first_seen, last_seen FROM known_devices WHERE user_id = ? ORDER BY last_seen DESC").catch(() => []),
   ]);
 
   return {
@@ -178,5 +180,6 @@ export async function exportAccount(db: D1Database, userId: string, origin: stri
     bagTips: tips,
     crispOfTheWeekVotes: votes,
     appUsage: usage,
+    devices,
   };
 }

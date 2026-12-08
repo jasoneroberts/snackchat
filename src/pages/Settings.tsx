@@ -6,6 +6,7 @@ import { Link } from "../components/Link";
 import { navigate } from "../router";
 import { VoiceChoice } from "../components/VoiceChoice";
 import { YourData } from "../components/YourData";
+import { AccountSafety } from "../components/AccountSafety";
 import { Cropper } from "../components/Cropper";
 import { AVATAR_SIDE } from "../lib/image";
 import { pushState, turnOffPush, turnOnPush, type PushState } from "../lib/push";
@@ -131,6 +132,8 @@ export function Settings({ me, onChanged }: { me: Me; onChanged: () => Promise<v
           <span className="muted small">{bestScore() > 0 ? `Your best: ${bestScore()}` : "The Golden Crisp game"}</span>
         </button>
       )}
+
+      <AccountSafety />
 
       <YourData />
 

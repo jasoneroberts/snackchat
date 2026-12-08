@@ -22,7 +22,7 @@ export function Privacy() {
       <ul>
         <li>
           <b>Your account:</b> your name, your PIN or password (stored scrambled, so nobody can read it), your email
-          address if you gave one, your country, and your settings such as lad mode.
+          address or recovery email if you gave one, your country, and your settings such as lad mode.
         </li>
         <li>
           <b>What you post:</b> check-ins, star ratings, sliders, reviews, where you had it and what with, photos,
@@ -31,6 +31,9 @@ export function Privacy() {
         <li>
           <b>What you do in the app:</b> points, badges, snacks you save or skip in Explore, your taste preferences,
           people you block, anything you report, and which days you open the app and how often you play The Last Crisp or share something (so we can see which parts of the app get used).
+        </li>
+        <li>
+          <b>Where you've signed in:</b> a rough description of each device you've used (like "iPhone, Safari, near Leeds", from your browser and our network provider's guess at your town), so we can tell you if your account is used somewhere new.
         </li>
         <li>
           <b>Technical bits:</b> a cookie that keeps you signed in, and some settings stored on your phone (like

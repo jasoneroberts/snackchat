@@ -9,6 +9,17 @@ import { createSession, destroySession } from "../lib/session";
 import { COMMON_PIN_ERROR, isCommonPin, placeholderEmail, quickSignInOn, validateQuickSignIn } from "../lib/quickSignIn";
 import { clearWrongPins, lockWait, recordWrongPin } from "../lib/pinLock";
 import { verifyTurnstile } from "../lib/turnstile";
+import {
+  afterSignIn,
+  alertPinChanged,
+  canEmail,
+  findRecoveryToken,
+  makeRecoveryToken,
+  maskEmail,
+  newPinError,
+  RESET_LINK_MINUTES,
+  RESET_RESEND_SECONDS,
+} from "../lib/accountSafety";
 import { validateSignUp } from "../lib/validation";
 import { badWordError } from "../../shared/badWords";
 
@@ -29,6 +40,8 @@ auth.use("/signup", limitByIp);
 auth.use("/login", limitByIp);
 auth.use("/resend-verification", limitByIp);
 auth.use("/quick", limitByIp);
+auth.use("/forgot-pin", limitByIp);
+auth.use("/reset-pin", limitByIp);
 
 auth.post("/signup", async (c) => {
   const parsed = validateSignUp(await c.req.json().catch(() => null));
@@ -75,6 +88,7 @@ auth.post("/signup", async (c) => {
 
   await sendVerificationEmail(c.env, new URL(c.req.url).origin, userId, input.email);
   await createSession(c, userId);
+  await afterSignIn(c, userId, { newAccount: true });
   await creditInviter(c, userId, input.username, input.inviter);
   pingAdmins(c, newPerson(input.username, input.ref));
   return c.json({ ok: true }, 201);
@@ -149,6 +163,7 @@ auth.post("/quick", async (c) => {
     // Only names with a wrong PIN on record have a row to clear, and it needn't hold up sign-in.
     if (user.hasFailures) inBackground(c, clearWrongPins(db, user.id));
     await createSession(c, user.id);
+    await afterSignIn(c, user.id);
     return c.json({ ok: true, created: false });
   }
 
@@ -171,6 +186,7 @@ auth.post("/quick", async (c) => {
     return c.json({ error: "That name was just taken. Try another." }, 409);
   }
   await createSession(c, userId);
+  await afterSignIn(c, userId, { newAccount: true });
   await creditInviter(c, userId, username, parsed.value.inviter);
   pingAdmins(c, newPerson(username, ref));
   return c.json({ ok: true, created: true }, 201);
@@ -195,6 +211,7 @@ auth.post("/login", async (c) => {
   }
 
   await createSession(c, user.id);
+  await afterSignIn(c, user.id);
   return c.json({ ok: true });
 });
 
@@ -228,6 +245,117 @@ auth.post("/resend-verification", async (c) => {
   if (user.email_verified) return c.json({ ok: true });
   await sendVerificationEmail(c.env, new URL(c.req.url).origin, user.id, user.email);
   return c.json({ ok: true });
+});
+
+// Forgotten PIN, by email ----------------------------------------------------
+//
+// 1. POST /forgot-pin { username, turnstileToken }: if that name has a
+//    recovery email, a link valid for RESET_LINK_MINUTES goes to it.
+// 2. The link opens /reset-pin?token=... in the app, which asks for a new PIN.
+// 3. POST /reset-pin { token, pin }: sets it, signs out every device, and
+//    signs this one in.
+//
+// The answer to step 1 is the same whether or not the name has a recovery
+// email, so the form can't be used to find out who has one.
+const FORGOT_SENT = "If that name has a recovery email, a link to set a new PIN is on its way. Check your inbox (and spam).";
+
+auth.post("/forgot-pin", async (c) => {
+  if (!canEmail(c.env)) return c.json({ error: "Email isn't switched on yet." }, 503);
+  const body = (await c.req.json().catch(() => null)) as { username?: unknown; turnstileToken?: unknown } | null;
+  const username = typeof body?.username === "string" ? body.username.trim().replace(/\s+/g, "_") : "";
+  if (!username || username.length > 20) return c.json({ error: "Type the name you sign in with." }, 400);
+  if (!(await verifyTurnstile(c.env.TURNSTILE_SECRET_KEY, body?.turnstileToken, c.req.header("cf-connecting-ip") ?? null))) {
+    return c.json({ error: "The bot check didn't pass. Wait a moment and try again." }, 400);
+  }
+  const db = c.env.DB;
+  const time = now();
+  const user = await db
+    .prepare(
+      `SELECT u.id, u.username, u.recovery_email AS email,
+              (SELECT MAX(created_at) FROM recovery_tokens t WHERE t.user_id = u.id AND t.purpose = 'reset') AS lastSent
+         FROM users u WHERE u.username = ?`,
+    )
+    .bind(username)
+    .first<{ id: string; username: string; email: string | null; lastSent: number | null }>();
+  if (!user?.email || (user.lastSent && user.lastSent > time - RESET_RESEND_SECONDS)) return c.json({ ok: true, message: FORGOT_SENT });
+
+  const token = await makeRecoveryToken(db, user.id, "reset", user.email, time);
+  const link = `${new URL(c.req.url).origin}/reset-pin?token=${encodeURIComponent(token)}`;
+  try {
+    await sendEmail(c.env, {
+      to: user.email,
+      subject: `Set a new ${c.env.APP_NAME} PIN`,
+      text: `Hi ${user.username},\n\nSomeone (hopefully you) asked to reset the PIN for your ${c.env.APP_NAME} account. Tap this link to pick a new one:\n${link}\n\nIt works once, for ${RESET_LINK_MINUTES} minutes. If you didn't ask, ignore this email: your PIN stays the same.`,
+    });
+  } catch (err) {
+    console.error("[safety] reset email failed", err);
+    return c.json({ error: "We couldn't send the email. Try again in a bit." }, 502);
+  }
+  return c.json({ ok: true, message: FORGOT_SENT });
+});
+
+// Is this reset link still good? The page asks before showing the PIN boxes.
+auth.get("/reset-pin", async (c) => {
+  const found = await findRecoveryToken(c.env.DB, c.req.query("token"), "reset");
+  if (!found) return c.json({ ok: false });
+  const user = await c.env.DB.prepare("SELECT username, recovery_email AS email FROM users WHERE id = ?")
+    .bind(found.userId)
+    .first<{ username: string; email: string | null }>();
+  return c.json({ ok: !!user && user.email === found.email, username: user?.username ?? null });
+});
+
+auth.post("/reset-pin", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { token?: unknown; pin?: unknown } | null;
+  const db = c.env.DB;
+  const found = await findRecoveryToken(db, body?.token, "reset");
+  const user = found
+    ? await db.prepare("SELECT recovery_email AS email FROM users WHERE id = ?").bind(found.userId).first<{ email: string | null }>()
+    : null;
+  // A link sent to an address that's since been removed or changed doesn't work.
+  if (!found || !user || user.email !== found.email) {
+    return c.json({ error: "That link has expired or been used. Ask for a new one from the sign-in page." }, 400);
+  }
+  const bad = newPinError(body?.pin);
+  if (bad) return c.json({ error: bad }, 400);
+
+  // Use the link up first, so it can't be used twice at once.
+  const used = await db.prepare("DELETE FROM recovery_tokens WHERE user_id = ? AND purpose = 'reset'").bind(found.userId).run();
+  if (!used.meta.changes) return c.json({ error: "That link has just been used." }, 400);
+  await db.batch([
+    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(await hashPassword(body!.pin as string), found.userId),
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(found.userId),
+    db.prepare("DELETE FROM pin_failures WHERE user_id = ?").bind(found.userId),
+  ]);
+  await createSession(c, found.userId);
+  await afterSignIn(c, found.userId);
+  inBackground(c, alertPinChanged(c.env, new URL(c.req.url).origin, found.userId, "reset"));
+  return c.json({ ok: true });
+});
+
+// The link in the "confirm your recovery email" email lands here.
+auth.get("/recovery/confirm", async (c) => {
+  const db = c.env.DB;
+  const found = await findRecoveryToken(db, c.req.query("token"), "confirm");
+  if (!found) return c.redirect("/settings?recovery=expired#security");
+  const old = await db.prepare("SELECT username, recovery_email AS email FROM users WHERE id = ?")
+    .bind(found.userId)
+    .first<{ username: string; email: string | null }>();
+  await db.batch([
+    db.prepare("UPDATE users SET recovery_email = ? WHERE id = ?").bind(found.email, found.userId),
+    db.prepare("DELETE FROM recovery_tokens WHERE user_id = ?").bind(found.userId),
+  ]);
+  // Swapped one address for another? Tell the old one, in case it wasn't them.
+  if (old?.email && old.email !== found.email && canEmail(c.env)) {
+    inBackground(
+      c,
+      sendEmail(c.env, {
+        to: old.email,
+        subject: `Your ${c.env.APP_NAME} recovery email was changed`,
+        text: `Hi ${old.username},\n\nThe recovery email for your ${c.env.APP_NAME} account (${old.username}) is now ${maskEmail(found.email)}, so this address won't get PIN reset links any more. If you didn't do this, change your PIN in Settings straight away.`,
+      }).catch((err) => console.error("[safety] email failed", err)),
+    );
+  }
+  return c.redirect("/settings?recovery=confirmed#security");
 });
 
 async function sendVerificationEmail(env: Env, origin: string, userId: string, email: string): Promise<void> {

@@ -26,6 +26,7 @@ import { LogIn } from "./pages/LogIn";
 import { NewGroup } from "./pages/NewGroup";
 import { Profile } from "./pages/Profile";
 import { QuickSignIn } from "./pages/QuickSignIn";
+import { ResetPin } from "./pages/ResetPin";
 import { Settings } from "./pages/Settings";
 import { AllSnacks } from "./pages/AllSnacks";
 import { TriedSnacks } from "./pages/TriedSnacks";
@@ -52,17 +53,22 @@ export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined); // undefined = still loading
   const [devLogin, setDevLogin] = useState(false);
   const [quickSignIn, setQuickSignIn] = useState(false);
+  const [canEmail, setCanEmail] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [seenWelcome, setSeenWelcome] = useState(welcomed);
 
   const refreshMe = useCallback(async () => {
-    const { user, devLogin, quickSignIn } = await api<{ user: Me | null; devLogin?: boolean; quickSignIn?: boolean }>(
-      "/me",
-    );
+    const { user, devLogin, quickSignIn, canEmail } = await api<{
+      user: Me | null;
+      devLogin?: boolean;
+      quickSignIn?: boolean;
+      canEmail?: boolean;
+    }>("/me");
     setMe(user);
     if (user) rememberAccount(user.username);
     setDevLogin(devLogin === true);
     setQuickSignIn(quickSignIn === true);
+    setCanEmail(canEmail === true);
   }, []);
 
   useEffect(() => {
@@ -129,13 +135,14 @@ export function App() {
     let page;
     if (path === "/privacy") page = <Privacy />;
     else if (path === "/terms") page = <Terms />;
+    else if (path === "/reset-pin") page = <ResetPin />;
     else if (quickSignIn) {
       // Testing mode: one name-and-PIN form instead of sign-up and log-in.
       if (path.startsWith("/join/")) savePendingJoin(path);
       page = (
         <>
           <Home quick />
-          <QuickSignIn onSignedIn={onSignedIn} />
+          <QuickSignIn onSignedIn={onSignedIn} canEmail={canEmail} />
         </>
       );
     } else if (path === "/signup") page = <SignUp onSignedIn={onSignedIn} />;
@@ -277,6 +284,9 @@ export function App() {
   } else if (path === "/snacks") {
     title = "All snacks";
     page = <AllSnacks />;
+  } else if (path === "/reset-pin") {
+    title = "New PIN";
+    page = <ResetPin />;
   } else if (path === "/settings") {
     title = "Settings";
     page = <Settings me={me} onChanged={refreshMe} />;
