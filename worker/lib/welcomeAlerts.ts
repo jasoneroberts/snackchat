@@ -58,7 +58,8 @@ export async function notifyWelcome(env: Env, origin: string, memberId: string, 
         .bind(memberId, likerId)
         .first<number>("n")) ?? 0;
 
-    return await pushToUser(env, origin, memberId, { kind: "welcome", url: "/", ...welcomeMessage(target.voice, target.liker, others) });
+    // "?from=" so opening the app from this alert shows the feed, not the last screen.
+    return await pushToUser(env, origin, memberId, { kind: "welcome", url: "/?from=welcome", ...welcomeMessage(target.voice, target.liker, others) });
   } catch (err) {
     console.error("[push] notifyWelcome failed", err);
     return 0;

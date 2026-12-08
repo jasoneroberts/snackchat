@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CATEGORIES, getCategory } from "../../shared/catalogue";
 import type { AdminSnackPhoto, AdminSnackRow } from "../../shared/types";
+import { oneOf, useViewState } from "../lib/viewState";
 import { api, errorText } from "../api";
 import { Link } from "../components/Link";
 import { SnackTile } from "../components/SnackTile";
@@ -17,7 +18,7 @@ export function AdminSnacks({ onChanged }: { onChanged: () => void }) {
   const [snacks, setSnacks] = useState<AdminSnackRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useViewState<Filter>("adminSnacks.filter", "all", oneOf<Filter>("all", "pending", "nopic"));
   const [open, setOpen] = useState<string | null>(null);
 
   const load = () =>
