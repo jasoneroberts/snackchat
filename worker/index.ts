@@ -33,6 +33,7 @@ import { snacks } from "./routes/snacks";
 import { users } from "./routes/users";
 import { REMINDER_HOUR_UTC, sendReminders } from "./lib/reminders";
 import { sendStreakNudges } from "./lib/achievements";
+import { sendChasePushes } from "./lib/chase";
 import { achievements } from "./routes/achievements";
 import { champions } from "./routes/champions";
 import { week } from "./routes/week";
@@ -197,7 +198,9 @@ app.onError((err, c) => {
 
 // Timed jobs, set in wrangler.jsonc "triggers". Every hour: check for an
 // error spike. At 03:00 UTC: back up the database and clear old logs. At
-// 18:00 UTC: reminders, plus streak nudges on Sundays.
+// 18:00 UTC: reminders, plus streak nudges on Saturdays and Sundays and the
+// "you're 2 behind Dave" chase push on Sundays. Each person gets at most one
+// push a run: streak first, then chase, then the ordinary reminder.
 async function scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
   if (controller.cron === "0 3 * * *") {
     const result = await runBackup(env.DB, env.PHOTOS);
@@ -209,10 +212,16 @@ async function scheduled(controller: ScheduledController, env: Env, ctx: Executi
     const at = new Date(controller.scheduledTime);
     if (at.getUTCHours() === REMINDER_HOUR_UTC) {
       const now = Math.floor(controller.scheduledTime / 1000);
-      // Sunday: a nudge for anyone whose weekly streak ends at midnight.
-      const nudged = at.getUTCDay() === 0 ? await sendStreakNudges(env, appOrigin(env), now) : new Set<string>();
+      const day = at.getUTCDay();
+      // Saturday: a heads-up for anyone whose weekly streak ends tomorrow
+      // night. Sunday: the last call, then everyone else hears how close
+      // they are to whoever's just above them on this week's tables.
+      const nudged =
+        day === 6 || day === 0 ? await sendStreakNudges(env, appOrigin(env), now, day === 6 ? "tomorrow" : "tonight") : new Set<string>();
       if (nudged.size) console.log(`[streaks] nudged ${nudged.size}`);
-      const reminded = await sendReminders(env, appOrigin(env), now, nudged);
+      const chased = day === 0 ? await sendChasePushes(env, appOrigin(env), now, nudged) : new Set<string>();
+      if (chased.size) console.log(`[chase] sent ${chased.size}`);
+      const reminded = await sendReminders(env, appOrigin(env), now, new Set([...nudged, ...chased]));
       console.log(`[reminders] sent to ${reminded}`);
     }
   }
