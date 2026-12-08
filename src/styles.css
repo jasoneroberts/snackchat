@@ -428,6 +428,10 @@ select:focus { outline: 2px solid var(--orange); border-color: transparent; }
 .heart.on svg { fill: currentColor; }
 .heart:active svg { transform: scale(1.25); }
 .heart-count { text-decoration: none; }
+/* The small share mark under a check-in, the same grey as the heart. */
+.share-icon { background: none; border: 0; padding: 4px; margin-left: 4px; cursor: pointer; color: var(--muted); display: flex; }
+.share-icon svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.share-icon:active { color: var(--ink); }
 .checkin-actions { flex-wrap: wrap; }
 .bag-button { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; min-height: 30px; padding: 0 10px; border-radius: 999px;
   border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
