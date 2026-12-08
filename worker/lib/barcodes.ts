@@ -1,6 +1,6 @@
 /**
  * Snack barcodes: which snack a scanned packet is, and tying a barcode to a
- * snack. The table is snack_barcodes (migrations/0037), one row per barcode.
+ * snack. The table is snack_barcodes (migrations/0039), one row per barcode.
  *
  * Who sees what follows the rest of the app: approved snacks are for
  * everyone, a pending snack only for the person who added it. A barcode on
