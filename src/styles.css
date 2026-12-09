@@ -428,6 +428,10 @@ select:focus { outline: 2px solid var(--orange); border-color: transparent; }
 .heart.on svg { fill: currentColor; }
 .heart:active svg { transform: scale(1.25); }
 .heart-count { text-decoration: none; }
+/* The small share mark under a check-in, the same grey as the heart. */
+.share-icon { background: none; border: 0; padding: 4px; margin-left: 4px; cursor: pointer; color: var(--muted); display: flex; }
+.share-icon svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.share-icon:active { color: var(--ink); }
 .checkin-actions { flex-wrap: wrap; }
 .bag-button { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; min-height: 30px; padding: 0 10px; border-radius: 999px;
   border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
@@ -601,5 +605,22 @@ button.cotw-side:disabled { cursor: default; }
 .swipe-range { touch-action: pan-y; padding: 6px 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .swipe-range input[type="range"] { pointer-events: none; display: block; margin: 0; }
 
-/* Settings > Keep your account safe: the list of devices you've signed in on. */
-.plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+/* Barcode scanner: full-screen camera with a box to line the barcode up in */
+.scanner { position: fixed; inset: 0; z-index: 70; background: #14100b; color: #fff; display: flex; flex-direction: column; }
+.scanner .cropper-top .link-button { color: #fff; }
+.scanner-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.scanner-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scanner-frame { position: relative; width: min(78vw, 340px); aspect-ratio: 16 / 9; border: 3px solid var(--orange); border-radius: 12px; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.45); }
+.scanner-problem { position: relative; max-width: 320px; margin: 0 24px; text-align: center; line-height: 1.4; }
+.scanner-bottom { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); }
+.scanner-bottom .link-button { color: #fff; }
+.scanner-bottom .typed-barcode { width: 100%; max-width: 420px; }
+.scanner-bottom input { color: var(--ink); }
+
+/* Check-in search: the search box with a Scan button beside it */
+.search-row { display: flex; gap: 8px; align-items: stretch; }
+.search-row input { flex: 1; min-width: 0; }
+.scan-button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.barcode-note { border-left: 4px solid var(--orange); }
+.plain-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+.barcode-note .link-button { align-self: flex-start; }
