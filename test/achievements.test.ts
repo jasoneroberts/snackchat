@@ -196,6 +196,16 @@ describe("streak nudges", () => {
   it("speaks lad", () => {
     expect(streakMessage("lad", 3).body).toContain("3 weeks on the bounce");
   });
+
+  it("gives a heads-up the night before, on Saturday", async () => {
+    await subscribe("jase");
+    await checkIn("jase", snack, MONDAY - 3 * DAY);
+    await checkIn("jase", snack, MONDAY - 10 * DAY);
+    const nudged = await sendStreakNudges(env(), "https://x", SUNDAY_6PM - DAY, "tomorrow");
+    expect([...nudged]).toEqual(["jase"]);
+    expect(pushed).toEqual([{ userId: "jase", kind: "streak", title: "Your 2-week streak ends tomorrow" }]);
+    expect(streakMessage("grownup", 2, "tomorrow").body).toContain("by Sunday midnight");
+  });
 });
 
 describe("last week's champions", () => {

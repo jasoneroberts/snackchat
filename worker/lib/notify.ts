@@ -1,7 +1,8 @@
 // Push messages. Admins hear when something needs them: a new person, a
 // photo or profile picture to approve, a report, or a new snack. Everyone
-// with notifications on can get check-in reminders (lib/reminders.ts) and
-// hear when someone likes or comments on their check-in (lib/likeAlerts.ts,
+// with notifications on can get check-in reminders (lib/reminders.ts), streak
+// and Sunday "chase" nudges (lib/achievements.ts, lib/chase.ts), and hear
+// when someone likes or comments on their check-in (lib/likeAlerts.ts,
 // lib/comments.ts) or a squad mate
 // checks in (lib/squadAlerts.ts).
 
@@ -12,7 +13,7 @@ import { makeVapidKeys, sendPush, type VapidKeys } from "./webpush";
 export type AdminEventKind = "user" | "photo" | "report" | "snack";
 
 export interface PushEvent {
-  kind: AdminEventKind | "reminder" | "like" | "comment" | "squad" | "test" | "invite" | "streak" | "welcome" | "tip";
+  kind: AdminEventKind | "reminder" | "like" | "comment" | "squad" | "test" | "invite" | "streak" | "chase" | "welcome" | "tip";
   title: string;
   body: string;
   url: string; // the page in the app to open when the notification is tapped
