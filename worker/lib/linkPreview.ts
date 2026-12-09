@@ -5,15 +5,18 @@
 // - every page gets the general Crunchd card (the tags in index.html);
 // - a squad invite (/join/<code>) gets its own: "Join Roberts snacks on
 //   Crunchd", with how many people are in it.
-// The picture is the same /og-image.png (1200 × 630) for both.
+// - its picture is the squad's own (badge, name, faces) once a member's
+//   phone has drawn it (squadPreview.ts), and /og-image.png until then.
 
 import { normaliseCode } from "./groups";
+import { previewInfo } from "./squadPreview";
 
 export interface Preview {
   title: string;
   description: string;
   url: string;
   image: string;
+  imageAlt: string;
 }
 
 /** "/join/ab12cd" → "AB12CD", anything else → null. */
@@ -24,14 +27,21 @@ export function inviteCodeFromPath(pathname: string): string | null {
   return code.length >= 4 && code.length <= 12 ? code : null;
 }
 
-/** The card for a squad invite. Says "squad" for everyone, since it's what invites are called in chats. */
-export function invitePreview(group: { name: string; members: number }, origin: string, url: string): Preview {
+const GENERAL_ALT = "Crunchd: rate your snacks with your mates";
+
+/**
+ * The card for a squad invite. Says "squad" for everyone, since it's what
+ * invites are called in chats. `imagePath` is the squad's own picture, if
+ * one has been drawn for how the squad looks now.
+ */
+export function invitePreview(group: { name: string; members: number }, origin: string, url: string, imagePath: string | null = null): Preview {
   const people = group.members === 1 ? "1 person is" : `${group.members} people are`;
   return {
     title: `Join ${group.name} on Crunchd`,
     description: `${people} rating snacks in ${group.name}. Join the squad, check in what you're eating and see who tops the table.`,
     url,
-    image: `${origin}/og-image.png`,
+    image: `${origin}${imagePath ?? "/og-image.png"}`,
+    imageAlt: imagePath ? `${group.name} on Crunchd, with ${group.members === 1 ? "1 member" : `${group.members} members`}` : GENERAL_ALT,
   };
 }
 
@@ -50,7 +60,7 @@ export function previewTags(p: Preview): string {
     ["property", "og:image", p.image],
     ["property", "og:image:width", "1200"],
     ["property", "og:image:height", "630"],
-    ["property", "og:image:alt", "Crunchd: rate your snacks with your mates"],
+    ["property", "og:image:alt", p.imageAlt],
     ["name", "twitter:card", "summary_large_image"],
   ];
   return tags.map(([attr, key, value]) => `<meta ${attr}="${key}" content="${escape(value)}" />`).join("\n");
@@ -60,17 +70,20 @@ export function previewTags(p: Preview): string {
  * For a squad invite page, swaps index.html's general card for the squad's
  * own. Other pages, unknown codes and anything that isn't HTML pass through.
  */
-export async function withInvitePreview(request: Request, page: Response, db: D1Database): Promise<Response> {
+export async function withInvitePreview(request: Request, page: Response, db: D1Database, photos: R2Bucket): Promise<Response> {
   const url = new URL(request.url);
   const code = inviteCodeFromPath(url.pathname);
   if (!code || !(page.headers.get("Content-Type") ?? "").includes("text/html")) return page;
   const group = await db
-    .prepare("SELECT g.name, (SELECT COUNT(*) FROM group_members WHERE group_id = g.id) AS members FROM groups g WHERE g.invite_code = ?")
+    .prepare("SELECT id, name, picture_id FROM groups WHERE invite_code = ?")
     .bind(code)
-    .first<{ name: string; members: number }>()
+    .first<{ id: string; name: string; picture_id: string | null }>()
     .catch(() => null);
   if (!group) return page;
-  const preview = invitePreview(group, url.origin, `${url.origin}/join/${code}`);
+  // The squad's own picture, if a member's phone has drawn one for how it looks now.
+  const info = await previewInfo(db, photos, group).catch(() => null);
+  if (!info) return page;
+  const preview = invitePreview({ name: group.name, members: info.members }, url.origin, `${url.origin}/join/${code}`, info.ready ? info.image : null);
   const remove = { element: (el: Element) => void el.remove() };
   return new HTMLRewriter()
     .on('meta[property^="og:"]', remove)

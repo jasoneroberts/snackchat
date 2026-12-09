@@ -6,18 +6,22 @@ import { Link } from "../components/Link";
 import { inviteLink, inviteMessage, modeOf, whatsAppInvite } from "../lib/groups";
 import { useVoice } from "../lib/voice";
 import { track } from "../lib/track";
+import { refreshSquadPreview } from "../lib/squadPreview";
 
 export function Invite({ id }: { id: string }) {
   const { t } = useVoice();
   const [data, setData] = useState<GroupPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // The squad's own link picture, drawn here first if it's out of date.
+  const [picture, setPicture] = useState<string | null>(null);
   const isNew = new URLSearchParams(window.location.search).has("new");
 
   useEffect(() => {
     api<GroupPage>(`/groups/${encodeURIComponent(id)}`)
       .then(setData)
       .catch((err) => setError(errorText(err)));
+    refreshSquadPreview(id).then(setPicture);
   }, [id]);
 
   if (error) return <p className="error page">{error}</p>;
@@ -61,9 +65,16 @@ export function Invite({ id }: { id: string }) {
       <a className="button big whatsapp" href={whatsAppInvite(group.name, group.inviteCode)} onClick={() => track("share")} target="_blank" rel="noreferrer">
         Send to a WhatsApp group
       </a>
-      <p className="small muted no-margin centre">
-        The link shows a preview with the {t("title.group").toLowerCase()}'s name, so people know what they're joining.
-      </p>
+      {picture ? (
+        <figure className="invite-preview">
+          <img src={picture} alt={`The link's preview picture for ${group.name}`} width={1200} height={630} />
+          <figcaption className="small muted centre">What people see when you send the link</figcaption>
+        </figure>
+      ) : (
+        <p className="small muted no-margin centre">
+          The link shows a preview with the {t("title.group").toLowerCase()}'s name, so people know what they're joining.
+        </p>
+      )}
       <button type="button" className="button secondary" onClick={shareOther}>
         Other apps
       </button>

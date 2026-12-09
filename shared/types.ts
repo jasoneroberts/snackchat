@@ -139,6 +139,29 @@ export interface GroupPreview {
   full: boolean;
 }
 
+/** One face on a squad's invite picture. Private people show as letters only, and aren't named. */
+export interface SquadPreviewFace {
+  username: string;
+  avatarId: string | null;
+  named: boolean;
+}
+
+/**
+ * What a squad's invite picture should show (GET /api/groups/:id/preview).
+ * The phone draws it (src/lib/squadCard.ts) and uploads it when `ready` is
+ * false; `version` changes whenever anything on it would.
+ */
+export interface SquadPreviewInfo {
+  version: string;
+  ready: boolean;
+  /** Where the picture is once uploaded, e.g. "/og/squads/<id>/<version>.jpg". */
+  image: string;
+  name: string;
+  pictureId: string | null;
+  members: number;
+  faces: SquadPreviewFace[];
+}
+
 export type BoardPeriod = "week" | "month" | "all";
 export type PeopleMetric = "points" | "checkins" | "snacks";
 

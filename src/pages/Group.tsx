@@ -11,6 +11,7 @@ import { rating } from "../lib/format";
 import { modeOf, resetOf, resetsIn, whatsAppInvite } from "../lib/groups";
 import { navigate } from "../router";
 import { useVoice } from "../lib/voice";
+import { refreshSquadPreview } from "../lib/squadPreview";
 
 const SMALL_SQUAD = 4;
 
@@ -42,6 +43,8 @@ export function Group({ id, me }: { id: string; me: Me }) {
       .then(setData)
       .catch((err) => setError(errorText(err)));
     loadRecent();
+    // Quietly redraw the squad's invite picture if someone joined or it changed.
+    void refreshSquadPreview(id);
   }, [id]);
 
   if (error) return <p className="error page">{error}</p>;
