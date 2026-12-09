@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { describeAdminAction } from "../../shared/audit";
 import type { ErrorRow, HealthSummary } from "../../shared/types";
+import { oneOf, useViewState } from "../lib/viewState";
 import { api, errorText } from "../api";
 import { timeAgo } from "../lib/format";
 
@@ -13,7 +14,7 @@ type Tab = "errors" | "audit" | "backups";
 export function Health() {
   const [data, setData] = useState<HealthSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("errors");
+  const [tab, setTab] = useViewState<Tab>("health.tab", "errors", oneOf<Tab>("errors", "audit", "backups"));
   const [busy, setBusy] = useState(false);
   const [crash, setCrash] = useState(false);
 

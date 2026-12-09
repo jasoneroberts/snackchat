@@ -9,7 +9,7 @@ import { pingAdmins } from "../lib/notify";
 const now = () => Math.floor(Date.now() / 1000);
 
 // Reporting. Anyone signed in can report a check-in (its review or photo), a
-// person or a snack. Admins deal with reports in Settings > Reports.
+// comment, a person or a snack. Admins deal with reports in Settings > Reports.
 export const reports = new Hono<AppContext>();
 
 // Enough for real problems; stops one person flooding the queue.
@@ -19,6 +19,7 @@ const TARGET_SQL = {
   checkin: "SELECT user_id AS owner FROM checkins WHERE id = ?",
   user: "SELECT id AS owner FROM users WHERE id = ?",
   snack: "SELECT created_by AS owner FROM snacks WHERE id = ?",
+  comment: "SELECT user_id AS owner FROM comments WHERE id = ?",
 } as const;
 
 // { targetType, targetId, reason, note? }
@@ -57,7 +58,7 @@ reports.post("/", async (c) => {
     )
     .bind(newId(), user.id, targetType, targetId, reason, note, now())
     .run();
-  const what = targetType === "checkin" ? "a check-in" : targetType === "user" ? "a person" : "a snack";
+  const what = { checkin: "a check-in", user: "a person", snack: "a snack", comment: "a comment" }[targetType];
   pingAdmins(
     c,
     isChangeRequest(reason)

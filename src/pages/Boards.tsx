@@ -26,10 +26,10 @@ const METRICS: { id: PeopleMetric; label: string; unit: string }[] = [
   { id: "snacks", label: "Unique snacks", unit: "snacks" },
 ];
 
-// The board opens on the snack table (lad mode's "The Crunch") for everyone,
-// all time, so it always has something in it even on a quiet week. This week
-// and This month are one tap away. While the app is open, whatever you pick stays picked when you
-// move to another screen and back.
+// The first time, the board opens on the snack table (lad mode's "The Crunch")
+// for everyone, all time, so it always has something in it even on a quiet
+// week. After that, whatever you last picked is remembered on this phone:
+// moving to another screen and back, or closing and reopening the app, keeps it.
 interface View {
   kind: Kind;
   scope: string;
@@ -45,8 +45,15 @@ const DEFAULT_VIEW: View = {
   category: "",
 };
 
+// Saved views from older versions are checked before use: an unknown period
+// or metric would leave the page with nothing to show.
+const validView = (v: View) =>
+  (v.kind === "people" || v.kind === "snacks") &&
+  PERIODS.some((p) => p.id === v.period) &&
+  METRICS.some((m) => m.id === v.metric);
+
 export function Boards({ me }: { me: Me }) {
-  const [view, setView] = useViewState<View>("boards", DEFAULT_VIEW);
+  const [view, setView] = useViewState<View>("boards", DEFAULT_VIEW, validView);
   const [groups, setGroups] = useState<GroupCard[]>([]);
   const [people, setPeople] = useState<PeopleRow[] | null>(null);
   const [snacks, setSnacks] = useState<SnackRow[] | null>(null);

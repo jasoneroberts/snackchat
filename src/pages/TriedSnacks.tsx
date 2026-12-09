@@ -6,7 +6,7 @@ import { api, errorText } from "../api";
 import { Link } from "../components/Link";
 import { SnackTile } from "../components/SnackTile";
 import { rating, timeAgo } from "../lib/format";
-import { useViewState } from "../lib/viewState";
+import { oneOf, useViewState } from "../lib/viewState";
 import { useVoice } from "../lib/voice";
 
 type Sort = "recent" | "rating" | "times";
@@ -26,7 +26,7 @@ export function TriedSnacks({ username, isMe }: { username: string; isMe: boolea
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useViewState("tried.category", "");
-  const [sort, setSort] = useViewState<Sort>("tried.sort", "recent");
+  const [sort, setSort] = useViewState<Sort>("tried.sort", "recent", oneOf<Sort>("recent", "rating", "times"));
   const category = filterFor(voice, filter);
 
   useEffect(() => {
