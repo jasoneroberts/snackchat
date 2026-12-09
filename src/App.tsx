@@ -36,6 +36,7 @@ import { Welcome } from "./pages/Welcome";
 import { Snack } from "./pages/Snack";
 import { PickVoice } from "./pages/PickVoice";
 import { markWelcomed, welcomed } from "./lib/install";
+import { rememberPage, restoreLastPage, skipRestore } from "./lib/lastPage";
 import { keepPushOn, setIconBadge } from "./lib/push";
 import { PushPrompt } from "./components/PushPrompt";
 import { GoldenCrisp } from "./components/GoldenCrisp";
@@ -64,6 +65,10 @@ export function App() {
       quickSignIn?: boolean;
       canEmail?: boolean;
     }>("/me");
+    // First answer since the app opened: go back to the last screen (before
+    // the first signed-in render, so the feed never flashes up first).
+    if (user) restoreLastPage(user.id);
+    else skipRestore();
     setMe(user);
     if (user) rememberAccount(user.username);
     setDevLogin(devLogin === true);
@@ -127,6 +132,12 @@ export function App() {
   useEffect(() => {
     if (me?.id) keepPushOn().catch(() => {});
   }, [me?.id]);
+
+  // Note each screen of the signed-in app, so reopening the app comes back to it.
+  const inShell = !!me && me.voice !== null && seenWelcome;
+  useEffect(() => {
+    if (inShell && me) rememberPage(me.id);
+  }, [inShell, me?.id, path, window.location.search]);
 
   if (me === undefined) return <p className="muted page">Loading…</p>;
 

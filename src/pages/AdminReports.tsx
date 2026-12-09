@@ -24,6 +24,7 @@ const ACTIONS: Record<AdminReport["targetType"], Action[]> = {
     },
   ],
   snack: [],
+  comment: [{ action: "delete-comment", label: "Delete comment", confirm: "Delete this comment?", danger: true }],
 };
 
 /**
@@ -121,6 +122,18 @@ function Target({ r }: { r: AdminReport }) {
         {(c.venue || c.pairedWith) && (
           <p className="small muted no-margin">{[c.venue && `At ${c.venue}`, c.pairedWith && `With ${c.pairedWith}`].filter(Boolean).join(" · ")}</p>
         )}
+      </div>
+    );
+  }
+  if (r.comment) {
+    const m = r.comment;
+    return (
+      <div className="stack-xs">
+        <div className="small muted">
+          Comment by <Link href={`/u/${encodeURIComponent(m.username)}`}>{m.username}</Link> on {m.checkinBy}'s <b>{m.snackName}</b>,{" "}
+          {timeAgo(m.createdAt)}
+        </div>
+        <p className="checkin-review no-margin comment-body">{m.body}</p>
       </div>
     );
   }

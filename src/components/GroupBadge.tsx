@@ -1,4 +1,4 @@
-import { avatarColour, initials } from "../lib/format";
+import { avatarColour, groupInitials } from "../lib/format";
 
 /**
  * A group's picture as a rounded square, or, until its owner adds one, its
@@ -17,14 +17,13 @@ export function GroupBadge({ name, pictureId, size = 48 }: { name: string; pictu
       />
     );
   }
-  const letters = initials(name.replace(/[^A-Za-z0-9 ]/g, "").replace(/\s+/g, "_"));
   return (
     <span
       className="group-badge"
       aria-hidden="true"
       style={{ width: size, height: size, fontSize: size * 0.34, background: avatarColour(name) }}
     >
-      {letters}
+      {groupInitials(name)}
     </span>
   );
 }

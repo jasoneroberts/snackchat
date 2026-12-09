@@ -7,6 +7,7 @@ import type { AppContext, Env } from "./env";
 import { runBackup } from "./lib/backup";
 import { canonicalRedirect } from "./lib/canonicalHost";
 import { withInvitePreview } from "./lib/linkPreview";
+import { previewKeyFromPath, servePreview } from "./lib/squadPreview";
 import { currentUser } from "./lib/currentUser";
 import { devLoginUsername, getDevUser } from "./lib/devLogin";
 import { quickSignInOn } from "./lib/quickSignIn";
@@ -224,16 +225,19 @@ async function scheduled(controller: ScheduledController, env: Env, ctx: Executi
 
 // Every page request comes here first (wrangler.jsonc "run_worker_first").
 // Old and www addresses are redirected to the real one; /api goes to the Hono
-// app above; anything else is a file from the React build (squad invite pages
-// with their own link preview).
+// app above; squad invite pictures come from R2; anything else is a file from
+// the React build (squad invite pages with their own link preview).
 async function fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const target = canonicalRedirect(url, request.method, env.CANONICAL_HOST);
   if (target) return Response.redirect(target, 301);
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return app.fetch(request, env, ctx);
+  // A squad's invite picture, public so link checkers can fetch it (lib/squadPreview.ts).
+  const previewKey = request.method === "GET" || request.method === "HEAD" ? previewKeyFromPath(url.pathname) : null;
+  if (previewKey) return servePreview(env.PHOTOS, previewKey);
   const page = await env.ASSETS.fetch(request);
   // Squad invite links get their own preview card in chats (lib/linkPreview.ts).
-  return request.method === "GET" ? withInvitePreview(request, page, env.DB) : page;
+  return request.method === "GET" ? withInvitePreview(request, page, env.DB, env.PHOTOS) : page;
 }
 
 export default { fetch, scheduled } satisfies ExportedHandler<Env>;

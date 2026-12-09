@@ -45,7 +45,7 @@ push.post("/test", async (c) => {
   const sent = await pushToUser(c.env, new URL(c.req.url).origin, user.id, {
     kind: "test",
     title: "Crunchd notifications are on",
-    body: user.is_admin === 1 ? "You'll hear about new people, photos, reports and snacks here." : "You'll hear when someone likes your check-in or a squad mate checks in, and get a nudge if you go a few days without one.",
+    body: user.is_admin === 1 ? "You'll hear about new people, photos, reports and snacks here." : "You'll hear when someone likes or comments on your check-in or a squad mate checks in, and get a nudge if you go a few days without one.",
     url: "/settings",
   });
   return c.json({ sent });
