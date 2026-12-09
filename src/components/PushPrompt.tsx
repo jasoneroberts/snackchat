@@ -45,7 +45,7 @@ export interface PushKind {
 // Every kind someone can switch off in Settings. Add new kinds here too.
 export const PUSH_KINDS: PushKind[] = [
   { field: "reminders", path: "/push/reminders", label: "Check-in reminders" },
-  { field: "likeAlerts", path: "/push/likes", label: "When someone likes your check-in" },
+  { field: "likeAlerts", path: "/push/likes", label: "When someone likes or comments on your check-in" },
   { field: "squadAlerts", path: "/push/squads", label: "When someone in your squads checks in" },
 ];
 

@@ -1,6 +1,6 @@
 // What people can report, and why. Admins see reports in Settings > Reports.
 
-export type ReportTarget = "checkin" | "user" | "snack";
+export type ReportTarget = "checkin" | "user" | "snack" | "comment";
 
 export const REPORT_REASONS = [
   { key: "rude", label: "Rude, hateful or bullying" },
@@ -28,7 +28,7 @@ export function readReport(
 ): { ok: true; value: { targetType: ReportTarget; targetId: string; reason: ReportReason; note: string | null } } | { ok: false; error: string } {
   const b = (body ?? {}) as Record<string, unknown>;
   const targetType = b.targetType;
-  if (targetType !== "checkin" && targetType !== "user" && targetType !== "snack") return { ok: false, error: "Report what?" };
+  if (targetType !== "checkin" && targetType !== "user" && targetType !== "snack" && targetType !== "comment") return { ok: false, error: "Report what?" };
   if (typeof b.targetId !== "string" || !b.targetId || b.targetId.length > 64) return { ok: false, error: "Report what?" };
   const reason =
     REPORT_REASONS.find((r) => r.key === b.reason)?.key ??

@@ -4,7 +4,7 @@
 //   everything that isn't a read. Counted by Cloudflare's rate limiter
 //   (the WRITE_LIMITER binding in wrangler.jsonc).
 // - Daily limits on the things that cost the most or reach other people:
-//   check-ins (with their photos), new snacks and reports. Counted from the
+//   check-ins (with their photos), new snacks, comments and reports. Counted from the
 //   database over the last 24 hours, so they need no extra storage.
 //
 // Admins skip both: loading demo data alone makes dozens of calls.
@@ -17,6 +17,7 @@ export const WRITE_LIMIT = 30; // per minute, set in wrangler.jsonc too
 export const DAILY_LIMITS = {
   checkins: { max: 40, sql: "SELECT COUNT(*) AS n FROM checkins WHERE user_id = ?1 AND created_at > ?2", what: "check-ins" },
   snacks: { max: 10, sql: "SELECT COUNT(*) AS n FROM snacks WHERE created_by = ?1 AND created_at > ?2", what: "new snacks" },
+  comments: { max: 200, sql: "SELECT COUNT(*) AS n FROM comments WHERE user_id = ?1 AND created_at > ?2", what: "comments" },
   reports: { max: 20, sql: "SELECT COUNT(*) AS n FROM reports WHERE reporter_id = ?1 AND created_at > ?2", what: "reports" },
 } as const;
 

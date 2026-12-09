@@ -627,6 +627,17 @@ admin.get("/reports", async (c) => {
           .bind(item.targetId)
           .first<Omit<NonNullable<AdminReport["user"]>, "isAdmin"> & { isAdmin: number }>();
         item.user = u ? { ...u, isAdmin: u.isAdmin === 1 } : undefined;
+      } else if (item.targetType === "comment") {
+        item.comment =
+          (await db
+            .prepare(
+              `SELECT w.username, m.body, s.name AS snackName, o.username AS checkinBy, m.created_at AS createdAt
+                 FROM comments m JOIN users w ON w.id = m.user_id JOIN checkins c ON c.id = m.checkin_id
+                 JOIN users o ON o.id = c.user_id JOIN snacks s ON s.id = c.snack_id
+                WHERE m.id = ?`,
+            )
+            .bind(item.targetId)
+            .first<NonNullable<AdminReport["comment"]>>()) ?? undefined;
       } else {
         item.snack =
           (await db.prepare("SELECT id, name, brand, status FROM snacks WHERE id = ?").bind(item.targetId).first<NonNullable<AdminReport["snack"]>>()) ??
@@ -641,6 +652,7 @@ const REPORT_ACTIONS = {
   checkin: ["dismiss", "remove-text", "hide-photo", "delete-checkin"],
   user: ["dismiss", "remove-avatar", "delete-account"],
   snack: ["dismiss"],
+  comment: ["dismiss", "delete-comment"],
 } as const;
 
 // Deal with a reported thing: { action }. Every open report about it is
@@ -666,6 +678,8 @@ admin.post("/reports/:type/:id", async (c) => {
     await db.prepare("DELETE FROM checkins WHERE id = ?").bind(id).run();
     const keys = photos.results.map((p) => p.r2_key).filter((k) => !k.startsWith(DEMO_PHOTO_PREFIX));
     if (keys.length) await c.env.PHOTOS.delete(keys);
+  } else if (action === "delete-comment") {
+    await db.prepare("DELETE FROM comments WHERE id = ?").bind(id).run();
   } else if (action === "remove-avatar") {
     const user = await db.prepare("SELECT avatar_id FROM users WHERE id = ?").bind(id).first<{ avatar_id: string | null }>();
     await db.prepare("UPDATE users SET avatar_id = NULL WHERE id = ?").bind(id).run();
