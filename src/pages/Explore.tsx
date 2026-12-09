@@ -8,7 +8,7 @@ import { dietQuery, DietFilter, useDiets } from "../components/DietFilter";
 import { Link } from "../components/Link";
 import { SnackTile } from "../components/SnackTile";
 import { rating } from "../lib/format";
-import { useViewState } from "../lib/viewState";
+import { oneOf, useViewState } from "../lib/viewState";
 import { useVoice } from "../lib/voice";
 import { SwipeSafeRange } from "../components/SwipeSafeRange";
 
@@ -25,9 +25,9 @@ export function Explore() {
   const { t, voice } = useVoice();
   const [data, setData] = useState<ExplorePage | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // All snacks by default; kept while you move round the app.
+  // All snacks the first time; after that, remembered on this phone.
   const [filter, setFilter] = useViewState("explore.category", "");
-  const [panel, setPanel] = useViewState<Panel>("explore.panel", null);
+  const [panel, setPanel] = useViewState<Panel>("explore.panel", null, oneOf<Panel>("taste", "saved", "rejected", null));
   const [diets, setDiets] = useDiets();
   const category = filterFor(voice, filter);
   const types = filterTypes(category); // null = every type
