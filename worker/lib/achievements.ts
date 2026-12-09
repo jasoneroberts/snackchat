@@ -189,25 +189,44 @@ export async function newBadgesSafely(db: D1Database, userId: string, nowSeconds
 
 // Streak nudges --------------------------------------------------------------
 
+/**
+ * When a streak nudge goes out: "tomorrow" is Saturday evening's heads-up
+ * (the night before the week closes), "tonight" is Sunday evening's last call.
+ */
+export type StreakWhen = "tomorrow" | "tonight";
+
 /** The push text for a streak about to end, in the person's voice. */
-export function streakMessage(voice: string | null, weeks: number): { title: string; body: string } {
+export function streakMessage(voice: string | null, weeks: number, when: StreakWhen = "tonight"): { title: string; body: string } {
   if (voice === "lad") {
-    return { title: "Don't bottle it now", body: `${weeks} weeks on the bounce. Log a snack before midnight or the streak's gone.` };
+    return when === "tomorrow"
+      ? { title: "Streak's on the line", body: `${weeks} weeks on the bounce. Nothing logged this week yet, and it ends tomorrow night.` }
+      : { title: "Don't bottle it now", body: `${weeks} weeks on the bounce. Log a snack before midnight or the streak's gone.` };
   }
-  return {
-    title: `Keep your ${weeks}-week streak going`,
-    body: `You've checked in ${weeks} weeks in a row. Log a snack before midnight to make it ${weeks + 1}.`,
-  };
+  return when === "tomorrow"
+    ? {
+        title: `Your ${weeks}-week streak ends tomorrow`,
+        body: `You haven't checked in this week yet. Log a snack by Sunday midnight to make it ${weeks + 1}.`,
+      }
+    : {
+        title: `Keep your ${weeks}-week streak going`,
+        body: `You've checked in ${weeks} weeks in a row. Log a snack before midnight to make it ${weeks + 1}.`,
+      };
 }
 
 /**
- * Sunday evening (the 18:00 UTC cron): everyone with a streak of 2 weeks or
- * more who hasn't checked in yet this week gets one push. They're the people
- * with check-in reminders on and a phone signed up, as for reminders. Returns
- * who was nudged, so the ordinary "you've gone quiet" reminder can skip them
- * in the same run instead of sending a second push.
+ * Saturday and Sunday evenings (the 18:00 UTC cron): everyone with a streak
+ * of 2 weeks or more who hasn't checked in yet this week gets one push each
+ * evening. They're the people with check-in reminders on and a phone signed
+ * up, as for reminders. Returns who was nudged, so the other evening pushes
+ * (the Sunday chase, the "you've gone quiet" reminder) can skip them in the
+ * same run instead of sending a second push.
  */
-export async function sendStreakNudges(env: Env, origin: string, nowSeconds = Math.floor(Date.now() / 1000)): Promise<Set<string>> {
+export async function sendStreakNudges(
+  env: Env,
+  origin: string,
+  nowSeconds = Math.floor(Date.now() / 1000),
+  when: StreakWhen = "tonight",
+): Promise<Set<string>> {
   const thisWeek = periodStart("weekly", nowSeconds);
   const { results } = await env.DB.prepare(
     `SELECT u.id, u.voice FROM users u
@@ -229,7 +248,7 @@ export async function sendStreakNudges(env: Env, origin: string, nowSeconds = Ma
       nowSeconds,
     );
     if (streak.current < 2) continue;
-    await pushToUser(env, origin, u.id, { kind: "streak", url: "/checkin", ...streakMessage(u.voice, streak.current) });
+    await pushToUser(env, origin, u.id, { kind: "streak", url: "/checkin", ...streakMessage(u.voice, streak.current, when) });
     nudged.add(u.id);
   }
   return nudged;
