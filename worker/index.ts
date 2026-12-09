@@ -21,6 +21,7 @@ import { turnstileInTestMode } from "./lib/turnstile";
 import { account } from "./routes/account";
 import { admin, openReportCount, pendingSnackCount, reviewCount } from "./routes/admin";
 import { auth } from "./routes/auth";
+import { canEmail, noteCurrentDevice } from "./lib/accountSafety";
 import { avatars } from "./routes/avatars";
 import { boards } from "./routes/boards";
 import { checkins } from "./routes/checkins";
@@ -91,7 +92,9 @@ app.route("/joins", joins);
 
 app.get("/me", async (c) => {
   const user = c.get("user");
-  if (!user) return c.json({ user: null, quickSignIn: quickSignInOn(c.env) });
+  if (!user) return c.json({ user: null, quickSignIn: quickSignInOn(c.env), canEmail: canEmail(c.env) });
+  // Note the browser they're signed in on, once, so signing in here again isn't flagged as new.
+  await noteCurrentDevice(c, user.id);
   // Every app load asks for /me, so this is where "opened the app today" is
   // noted for the Stats page. waitUntil: it runs after the reply has gone,
   // so it never slows the app down.
@@ -123,6 +126,7 @@ app.get("/me", async (c) => {
     },
     devLogin: devLoginUsername(c.env) !== null,
     quickSignIn: quickSignInOn(c.env),
+    canEmail: canEmail(c.env),
   });
 });
 

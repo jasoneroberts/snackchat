@@ -3,7 +3,8 @@
 
 /** Screens that are one-off steps, not places to come back to. */
 export function worthRemembering(path: string): boolean {
-  return !(path === "/welcome" || path.startsWith("/join/"));
+  // /reset-pin also carries a one-time token, which shouldn't sit in storage.
+  return !(path === "/welcome" || path === "/reset-pin" || path.startsWith("/join/"));
 }
 
 /**
