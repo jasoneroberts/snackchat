@@ -441,6 +441,27 @@ admin.post("/snacks/:id/merge", async (c) => {
   return c.json({ ok: true, moved: result.moved });
 });
 
+// The barcodes on a snack, with who added each, so a wrong one can be taken off.
+admin.get("/snacks/:id/barcodes", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT b.code, u.username AS addedBy, b.created_at AS createdAt
+       FROM snack_barcodes b LEFT JOIN users u ON u.id = b.added_by
+      WHERE b.snack_id = ? ORDER BY b.created_at`,
+  )
+    .bind(c.req.param("id"))
+    .all<{ code: string; addedBy: string | null; createdAt: number }>();
+  return c.json({ barcodes: results });
+});
+
+// Take a wrong barcode off a snack. The next scan of it asks again.
+admin.delete("/snacks/:id/barcodes/:code", async (c) => {
+  const gone = await c.env.DB.prepare("DELETE FROM snack_barcodes WHERE snack_id = ? AND code = ?")
+    .bind(c.req.param("id"), c.req.param("code"))
+    .run();
+  if (gone.meta.changes !== 1) return c.json({ error: "That barcode isn't on this snack." }, 404);
+  return c.json({ ok: true });
+});
+
 // Say yes or no to a snack someone added: { action: "approve" | "reject" }.
 // Approved snacks show for everyone; rejected ones disappear from search and
 // their page, but check-ins already made on them stay.
