@@ -15,6 +15,8 @@ export interface ShareCardInput {
   /** Their own photo, or a URL for the snack's photo or maker logo. */
   picture: { blob: Blob } | { url: string; logo: boolean } | null;
   site: string; // "getcrunchd.com"
+  /** The line above the snack's name. "I rated" unless someone shares a friend's check-in ("Dave rated"). */
+  heading?: string;
 }
 
 // Shared with the badge picture (badgeCard.ts).
@@ -121,7 +123,7 @@ export async function makeShareCard(input: ShareCardInput): Promise<Blob> {
   ctx.fillStyle = MUTED;
   ctx.font = `800 40px ${FONT}`;
   y += 40;
-  ctx.fillText("I rated", mid, y);
+  ctx.fillText(wrap(ctx, input.heading ?? "I rated", inner, 1)[0], mid, y);
   y += 10;
 
   ctx.fillStyle = INK;

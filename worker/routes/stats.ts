@@ -49,6 +49,7 @@ const SOURCES: Source[] = [
   { key: "checkins", label: "Check-ins", from: "checkins", who: "user_id", at: "created_at", active: true },
   { key: "photos", label: "Photos with check-ins", from: "photos p JOIN checkins c ON c.id = p.checkin_id", who: "c.user_id", at: "p.created_at" },
   { key: "likes", label: "Likes", from: "likes", who: "user_id", at: "created_at", active: true },
+  { key: "comments", label: "Comments", from: "comments", who: "user_id", at: "created_at", active: true },
   { key: "cotw", label: "Crisp of the Week votes", from: "cotw_votes", who: "user_id", at: "created_at", active: true },
   { key: "hunt", label: "Hunt: bagged or ignored", from: "explore_choices", who: "user_id", at: "created_at", active: true },
   { key: "squadJoins", label: "Joined a squad", from: "group_members", who: "user_id", at: "joined_at", active: true },

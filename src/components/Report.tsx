@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { REPORT_REASONS, type ReportReason, type ReportTarget } from "../../shared/reports";
 import { api, errorText } from "../api";
 
-const WHAT: Record<ReportTarget, string> = { checkin: "check-in", user: "person", snack: "snack" };
+const WHAT: Record<ReportTarget, string> = { checkin: "check-in", user: "person", snack: "snack", comment: "comment" };
 
 /** A small "Report" link that opens a sheet asking why. */
 export function ReportButton({ type, id, className }: { type: ReportTarget; id: string; className?: string }) {

@@ -441,6 +441,27 @@ admin.post("/snacks/:id/merge", async (c) => {
   return c.json({ ok: true, moved: result.moved });
 });
 
+// The barcodes on a snack, with who added each, so a wrong one can be taken off.
+admin.get("/snacks/:id/barcodes", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT b.code, u.username AS addedBy, b.created_at AS createdAt
+       FROM snack_barcodes b LEFT JOIN users u ON u.id = b.added_by
+      WHERE b.snack_id = ? ORDER BY b.created_at`,
+  )
+    .bind(c.req.param("id"))
+    .all<{ code: string; addedBy: string | null; createdAt: number }>();
+  return c.json({ barcodes: results });
+});
+
+// Take a wrong barcode off a snack. The next scan of it asks again.
+admin.delete("/snacks/:id/barcodes/:code", async (c) => {
+  const gone = await c.env.DB.prepare("DELETE FROM snack_barcodes WHERE snack_id = ? AND code = ?")
+    .bind(c.req.param("id"), c.req.param("code"))
+    .run();
+  if (gone.meta.changes !== 1) return c.json({ error: "That barcode isn't on this snack." }, 404);
+  return c.json({ ok: true });
+});
+
 // Say yes or no to a snack someone added: { action: "approve" | "reject" }.
 // Approved snacks show for everyone; rejected ones disappear from search and
 // their page, but check-ins already made on them stay.
@@ -606,6 +627,17 @@ admin.get("/reports", async (c) => {
           .bind(item.targetId)
           .first<Omit<NonNullable<AdminReport["user"]>, "isAdmin"> & { isAdmin: number }>();
         item.user = u ? { ...u, isAdmin: u.isAdmin === 1 } : undefined;
+      } else if (item.targetType === "comment") {
+        item.comment =
+          (await db
+            .prepare(
+              `SELECT w.username, m.body, s.name AS snackName, o.username AS checkinBy, m.created_at AS createdAt
+                 FROM comments m JOIN users w ON w.id = m.user_id JOIN checkins c ON c.id = m.checkin_id
+                 JOIN users o ON o.id = c.user_id JOIN snacks s ON s.id = c.snack_id
+                WHERE m.id = ?`,
+            )
+            .bind(item.targetId)
+            .first<NonNullable<AdminReport["comment"]>>()) ?? undefined;
       } else {
         item.snack =
           (await db.prepare("SELECT id, name, brand, status FROM snacks WHERE id = ?").bind(item.targetId).first<NonNullable<AdminReport["snack"]>>()) ??
@@ -620,6 +652,7 @@ const REPORT_ACTIONS = {
   checkin: ["dismiss", "remove-text", "hide-photo", "delete-checkin"],
   user: ["dismiss", "remove-avatar", "delete-account"],
   snack: ["dismiss"],
+  comment: ["dismiss", "delete-comment"],
 } as const;
 
 // Deal with a reported thing: { action }. Every open report about it is
@@ -645,6 +678,8 @@ admin.post("/reports/:type/:id", async (c) => {
     await db.prepare("DELETE FROM checkins WHERE id = ?").bind(id).run();
     const keys = photos.results.map((p) => p.r2_key).filter((k) => !k.startsWith(DEMO_PHOTO_PREFIX));
     if (keys.length) await c.env.PHOTOS.delete(keys);
+  } else if (action === "delete-comment") {
+    await db.prepare("DELETE FROM comments WHERE id = ?").bind(id).run();
   } else if (action === "remove-avatar") {
     const user = await db.prepare("SELECT avatar_id FROM users WHERE id = ?").bind(id).first<{ avatar_id: string | null }>();
     await db.prepare("UPDATE users SET avatar_id = NULL WHERE id = ?").bind(id).run();
