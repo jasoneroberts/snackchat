@@ -13,6 +13,9 @@ import { getTastes } from "../lib/tastes";
 import { LATEST_PHOTO } from "../lib/photoSql";
 import { searchPatterns } from "../lib/search";
 import { validateSnackFields } from "../lib/validation";
+import { normalizeBarcode } from "../../shared/barcode";
+import { findByBarcode, linkBarcode } from "../lib/barcodes";
+import { likelyMatches, lookupOpenFoodFacts } from "../lib/openFoodFacts";
 
 export const snacks = new Hono<AppContext>();
 
@@ -63,10 +66,14 @@ snacks.post("/", async (c) => {
   const user = currentUser(c);
   const tooMany = await overDailyLimit(c, "snacks");
   if (tooMany) return c.json({ error: tooMany }, 429);
-  const parsed = validateSnackFields(await c.req.json().catch(() => null), (id) => !!getCategory(id));
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const parsed = validateSnackFields(body, (id) => !!getCategory(id));
   if (!parsed.ok) return c.json({ error: parsed.error }, 400);
   const { name, category } = parsed.value;
   const brand = parsed.value.brand ?? "";
+  // Added from a scan: the packet's barcode goes on the new snack too.
+  const barcode = body?.barcode == null || body.barcode === "" ? null : normalizeBarcode(body.barcode);
+  if (body?.barcode && !barcode) return c.json({ error: "That barcode doesn't look right." }, 400);
 
   // Same name and brand as an existing snack? Use that one instead of a duplicate.
   const existing = await c.env.DB.prepare(
@@ -76,8 +83,12 @@ snacks.post("/", async (c) => {
       LIMIT 1`,
   )
     .bind(name, brand, user.id)
-    .first();
-  if (existing) return c.json({ snack: existing });
+    .first<{ id: string }>();
+  if (existing) {
+    // Best effort: a barcode already on another snack just isn't added.
+    if (barcode) await linkBarcode(c.env.DB, barcode, existing.id, user.id, now());
+    return c.json({ snack: existing });
+  }
 
   const id = newId();
   // An admin's new snack is in the catalogue straight away; anyone else's waits for one.
@@ -87,6 +98,7 @@ snacks.post("/", async (c) => {
   )
     .bind(id, name, brand || null, category, status, user.id, now())
     .run();
+  if (barcode) await linkBarcode(c.env.DB, barcode, id, user.id, now());
   if (status === "pending") {
     pingAdmins(
       c,
@@ -95,6 +107,63 @@ snacks.post("/", async (c) => {
     );
   }
   return c.json({ snack: { id, name, brand: brand || null, category, status } }, 201);
+});
+
+// A scanned barcode. Answers one of:
+//   { snack }            a snack you can check in straight away
+//   { waiting }          someone else added it and it's waiting for approval
+//   { guess, matches }   unknown here: Open Food Facts' best guess at the name,
+//                        maker and type (or null), and snacks already in
+//                        Crunchd that might be it, so the packet can be tied
+//                        to one of those instead of being added twice.
+snacks.get("/barcode/:code", async (c) => {
+  const user = currentUser(c);
+  const code = normalizeBarcode(c.req.param("code"));
+  if (!code) return c.json({ error: "That barcode doesn't look right. Try scanning it again." }, 400);
+
+  const owner = await findByBarcode(c.env.DB, code, user.id);
+  if (owner.kind === "snack") return c.json({ code, snack: owner.snack });
+  if (owner.kind === "waiting") return c.json({ code, waiting: { name: owner.name, brand: owner.brand } });
+
+  // Unknown barcodes reach out to Open Food Facts, which limits how often we
+  // can ask, so one person can't spend that for everyone.
+  if (user.is_admin !== 1) {
+    const { success } = await c.env.WRITE_LIMITER.limit({ key: `barcode:${user.id}` });
+    if (!success) return c.json({ error: "Slow down a bit. Wait a minute and try again." }, 429);
+  }
+  const guess = await lookupOpenFoodFacts(c.env, code);
+  if (!guess) return c.json({ code, guess: null, matches: [] });
+
+  const { results: catalogue } = await c.env.DB.prepare(
+    `SELECT id, name, brand FROM snacks
+      WHERE status = 'approved' OR (status = 'pending' AND created_by = ?)`,
+  )
+    .bind(user.id)
+    .all<{ id: string; name: string; brand: string | null }>();
+  const ids = likelyMatches(guess, catalogue).map((s) => s.id);
+  let matches: SnackSummary[] = [];
+  if (ids.length) {
+    const { results } = await c.env.DB.prepare(
+      `SELECT s.id, s.name, s.brand, s.category_id AS category, s.status, (${LATEST_PHOTO}) AS photoId
+         FROM snacks s WHERE s.id IN (SELECT value FROM json_each(?))`,
+    )
+      .bind(JSON.stringify(ids))
+      .all<SnackSummary>();
+    matches = ids.map((id) => results.find((r) => r.id === id)).filter((r): r is SnackSummary => !!r);
+  }
+  return c.json({ code, guess, matches });
+});
+
+// "Yes, it's this one": put a scanned barcode on a snack already in Crunchd,
+// so the next person who scans the packet lands on it. { code }
+snacks.post("/:id/barcode", async (c) => {
+  const user = currentUser(c);
+  const body = (await c.req.json().catch(() => null)) as { code?: unknown } | null;
+  const code = normalizeBarcode(body?.code);
+  if (!code) return c.json({ error: "That barcode doesn't look right." }, 400);
+  const linked = await linkBarcode(c.env.DB, code, c.req.param("id"), user.id, now());
+  if (!linked.ok) return c.json({ error: linked.error }, linked.status);
+  return c.json({ ok: true });
 });
 
 // Makers people have used on approved snacks, most-used first, to suggest

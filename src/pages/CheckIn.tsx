@@ -9,6 +9,7 @@ import { SnackTile } from "../components/SnackTile";
 import { StarPicker } from "../components/Stars";
 import { useVoice } from "../lib/voice";
 import { SwipeSafeRange } from "../components/SwipeSafeRange";
+import { BarcodeScanner } from "../components/BarcodeScanner";
 
 export function CheckIn({
   editId,
@@ -367,11 +368,38 @@ export function CheckIn({
   );
 }
 
-/** Search the catalogue as you type, or add a snack that isn't there yet. */
+/** What the barcode lookup says about a packet Crunchd doesn't know yet. */
+interface UnknownBarcode {
+  code: string;
+  guess: { name: string; brand: string | null; category: string | null } | null;
+  matches: SnackSummary[];
+}
+
+type BarcodeAnswer =
+  | { code: string; snack: SnackSummary }
+  | { code: string; waiting: { name: string; brand: string | null } }
+  | UnknownBarcode;
+
+/**
+ * Search the catalogue as you type, scan a packet's barcode, or add a snack
+ * that isn't there yet.
+ *
+ * Scanning a barcode Crunchd knows picks that snack straight away. An unknown
+ * one keeps the barcode in hand while you find the snack: the list shows
+ * snacks that look like Open Food Facts' guess at it ("is it one of these?"),
+ * search works as usual, and whichever snack you pick gets the barcode, so
+ * the next person to scan that packet goes straight to it. Only if it really
+ * is new does "Add it" open the form, already filled in from the guess.
+ */
 function SnackSearch({ onPick }: { onPick: (s: SnackSummary) => void }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<SnackSummary[] | null>(null);
   const [adding, setAdding] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<{ name: string; brand: string | null } | null>(null);
+  const [barcode, setBarcode] = useState<UnknownBarcode | null>(null);
   const latest = useRef(0);
   const { t } = useVoice();
 
@@ -389,25 +417,115 @@ function SnackSearch({ onPick }: { onPick: (s: SnackSummary) => void }) {
     return () => clearTimeout(timer);
   }, [q]);
 
-  if (adding) return <AddSnack initialName={q.trim()} onAdded={onPick} onCancel={() => setAdding(false)} />;
+  // A scanned (or typed) barcode: look it up and act on the answer.
+  const lookUp = async (code: string) => {
+    setScanning(false);
+    setLookingUp(true);
+    setScanError(null);
+    setWaiting(null);
+    setBarcode(null);
+    try {
+      const answer = await api<BarcodeAnswer>(`/snacks/barcode/${code}`);
+      if ("snack" in answer) return onPick(answer.snack);
+      if ("waiting" in answer) return setWaiting(answer.waiting);
+      setBarcode(answer);
+      setQ(""); // show the "is it one of these?" list rather than an old search
+    } catch (err) {
+      setScanError(errorText(err));
+    } finally {
+      setLookingUp(false);
+    }
+  };
+
+  // Picking a snack while holding an unknown barcode puts the barcode on it.
+  // If that's refused (someone just tied it to another snack), the check-in
+  // still goes ahead; the barcode simply isn't saved.
+  const pick = async (s: SnackSummary) => {
+    if (barcode) {
+      await api(`/snacks/${encodeURIComponent(s.id)}/barcode`, { body: { code: barcode.code } }).catch(() => {});
+    }
+    onPick(s);
+  };
+
+  if (adding) {
+    // From a scan, the form starts from Open Food Facts' guess; otherwise from what was typed.
+    const guess = barcode?.guess;
+    return (
+      <AddSnack
+        initialName={q.trim() || guess?.name || ""}
+        initialBrand={q.trim() ? "" : (guess?.brand ?? "")}
+        initialCategory={guess?.category ?? ""}
+        barcode={barcode?.code ?? null}
+        onAdded={onPick}
+        onCancel={() => setAdding(false)}
+      />
+    );
+  }
+
+  // With an unknown barcode and nothing typed, the list is the likely matches
+  // instead of the most popular snacks.
+  const showingMatches = !!barcode && !q.trim();
+  const list = showingMatches ? barcode.matches : results;
+  const guessLabel = barcode?.guess ? [barcode.guess.brand, barcode.guess.name].filter(Boolean).join(" ") : null;
 
   return (
     <div className="field">
+      {scanning && <BarcodeScanner onCode={lookUp} onCancel={() => setScanning(false)} />}
       <label htmlFor="snack-search" className="field-label">
         {t("checkin.search")}
       </label>
-      <input
-        id="snack-search"
-        type="search"
-        autoComplete="off"
-        placeholder={t("checkin.searchPlaceholder")}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      {!q && results && results.length > 0 && <span className="small muted">{t("checkin.popular")}</span>}
+      <div className="search-row">
+        <input
+          id="snack-search"
+          type="search"
+          autoComplete="off"
+          placeholder={t("checkin.searchPlaceholder")}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <button type="button" className="button secondary scan-button" disabled={lookingUp} onClick={() => setScanning(true)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"
+            strokeLinecap="round" aria-hidden="true">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+            <path d="M7 8v8M10 8v8M13 8v8M17 8v8" />
+          </svg>
+          {lookingUp ? "Looking…" : "Scan"}
+        </button>
+      </div>
+
+      {scanError && <p className="error no-margin">{scanError}</p>}
+
+      {waiting && (
+        <div className="card-plain barcode-note stack-sm">
+          <span>
+            <b>{[waiting.brand, waiting.name].filter(Boolean).join(" ")}</b> has already been added by someone else and is
+            waiting for a quick check. You can check it in once it's approved, usually within a day.
+          </span>
+          <button type="button" className="link-button small" onClick={() => setWaiting(null)}>
+            OK
+          </button>
+        </div>
+      )}
+
+      {barcode && (
+        <div className="card-plain barcode-note stack-sm">
+          <span>
+            <b>New barcode!</b>{" "}
+            {guessLabel ? <>It looks like <b>{guessLabel}</b>. </> : "We don't know this packet yet. "}
+            {barcode.matches.length > 0 && !q.trim()
+              ? "Is it one of these? Tap it and the next scan will find it straight away."
+              : "Search for it below and tap it, so the next scan finds it straight away. Not in Crunchd? Add it."}
+          </span>
+          <button type="button" className="link-button small" onClick={() => setBarcode(null)}>
+            Forget the barcode
+          </button>
+        </div>
+      )}
+
+      {!q && !barcode && results && results.length > 0 && <span className="small muted">{t("checkin.popular")}</span>}
       <div className="results">
-        {results?.map((s) => (
-          <button key={s.id} type="button" className="result" onClick={() => onPick(s)}>
+        {list?.map((s) => (
+          <button key={s.id} type="button" className="result" onClick={() => pick(s)}>
             <SnackTile snack={s} size={44} />
             <span className="grow">
               <b>{s.name}</b>
@@ -418,10 +536,16 @@ function SnackSearch({ onPick }: { onPick: (s: SnackSummary) => void }) {
           </button>
         ))}
       </div>
-      {q.trim().length >= 2 && (
+      {barcode && !q.trim() ? (
         <button type="button" className="button secondary" onClick={() => setAdding(true)}>
-          {t("checkin.addMissing", { vars: { q: q.trim() } })}
+          {guessLabel ? `None of these, add ${guessLabel}` : "Add it as a new snack"}
         </button>
+      ) : (
+        q.trim().length >= 2 && (
+          <button type="button" className="button secondary" onClick={() => setAdding(true)}>
+            {t("checkin.addMissing", { vars: { q: q.trim() } })}
+          </button>
+        )
       )}
     </div>
   );
@@ -429,16 +553,23 @@ function SnackSearch({ onPick }: { onPick: (s: SnackSummary) => void }) {
 
 function AddSnack({
   initialName,
+  initialBrand = "",
+  initialCategory = "",
+  barcode = null,
   onAdded,
   onCancel,
 }: {
   initialName: string;
+  initialBrand?: string;
+  initialCategory?: string;
+  /** The packet's barcode when adding from a scan; it's saved on the new snack. */
+  barcode?: string | null;
   onAdded: (s: SnackSummary) => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(initialName);
-  const [brand, setBrand] = useState("");
-  const [category, setCategory] = useState("");
+  const [brand, setBrand] = useState(initialBrand);
+  const [category, setCategory] = useState(initialCategory);
   const [brands, setBrands] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -454,7 +585,7 @@ function AddSnack({
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ snack: SnackSummary }>("/snacks", { body: { name, brand, category } });
+      const res = await api<{ snack: SnackSummary }>("/snacks", { body: { name, brand, category, barcode } });
       onAdded(res.snack);
     } catch (err) {
       setError(errorText(err));
@@ -467,6 +598,11 @@ function AddSnack({
       <div>
         <div className="field-label">{t("checkin.addTitle")}</div>
         <div className="small muted">New snacks show as pending until they're confirmed, but you can check in straight away.</div>
+        {barcode && (
+          <div className="small muted">
+            Filled in from barcode {barcode}{initialName ? ". Check it matches the packet" : ""}.
+          </div>
+        )}
       </div>
       <label className="field">
         <span>Name</span>
