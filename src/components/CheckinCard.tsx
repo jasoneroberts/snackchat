@@ -10,6 +10,7 @@ import { Likes } from "./Likes";
 import { Link } from "./Link";
 import { PhotoViewer } from "./PhotoViewer";
 import { ReportButton } from "./Report";
+import { ShareCheckinButton } from "./ShareCheckinButton";
 import { SnackTile } from "./SnackTile";
 import { Stars } from "./Stars";
 
@@ -104,11 +105,12 @@ export function CheckinCard({
         </div>
       )}
 
-      {/* The heart, then Edit and Delete on your own check-ins or Report on everyone else's. */}
+      {/* The heart, Bag it and Share, then Edit and Delete on your own check-ins or Report on everyone else's. */}
       <div className="checkin-actions">
         <Likes item={item} />
         {/* Bag someone else's snack to try; on your own, how many bagged it from you. */}
         {mine ? <BagCount item={item} /> : <BagIt item={item} />}
+        <ShareCheckinButton item={item} mine={mine} />
         {mine && (
           <Link href={`/checkin?edit=${encodeURIComponent(item.id)}`} className="link-button small checkin-edit">
             Edit

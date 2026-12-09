@@ -75,6 +75,10 @@ export function mergeSnackStatements(db: D1Database, fromId: string, intoId: str
     // Reports about the duplicate now point at the kept snack.
     s("UPDATE reports SET target_id = ?2 WHERE target_type = 'snack' AND target_id = ?1"),
 
+    // Barcodes: the duplicate's packets now scan to the kept snack. A barcode
+    // belongs to one snack only, so there's never a clash to skip.
+    s("UPDATE snack_barcodes SET snack_id = ?2 WHERE snack_id = ?1"),
+
     // The kept snack inherits anything it was missing: the picked main photo
     // and the vegan / gluten-free marks. If the duplicate was approved and the
     // kept one was still waiting, the kept one counts as approved too.
