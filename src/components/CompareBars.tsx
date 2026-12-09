@@ -31,7 +31,7 @@ export function CompareBars({
             </span>
           </span>
           <span className="compare-values">
-            <span>{mine[a.key]}</span>
+            <span>{Number.isInteger(mine[a.key]) ? mine[a.key] : mine[a.key]!.toFixed(1)}</span>
             <span>{theirs[a.key] != null ? theirs[a.key].toFixed(1) : "–"}</span>
           </span>
         </div>

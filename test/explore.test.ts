@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { attributesFor } from "../shared/catalogue";
-import { type Candidate, matchScore, rankMatches, readPreferences } from "../worker/lib/explore";
+import {
+  type Candidate,
+  closestFavourite,
+  effectiveTastes,
+  learnTastes,
+  likeWeight,
+  matchScore,
+  rankMatches,
+  readPreferences,
+} from "../worker/lib/explore";
 
 describe("matchScore", () => {
   it("is 100% when the snack's averages are exactly your taste", () => {
@@ -83,5 +92,84 @@ describe("readPreferences", () => {
     expect(readPreferences({ flavour: 2.5 }, crisps)).toBeNull();
     expect(readPreferences({ flavour: "4" }, crisps)).toBeNull();
     expect(readPreferences(null, crisps)).toBeNull();
+  });
+});
+
+describe("learnTastes", () => {
+  const c = (snackId: string, overall: number, attributes: Record<string, number>, category = "crisps") => ({
+    snackId,
+    category,
+    overall,
+    attributes,
+  });
+
+  it("weighs each check-in by how much you liked it", () => {
+    expect(likeWeight(5)).toBe(2.5);
+    expect(likeWeight(3)).toBe(0.5);
+    expect(likeWeight(2.5)).toBe(0);
+    expect(likeWeight(1)).toBe(0);
+  });
+
+  it("is the liked-weighted average of your sliders, per type", () => {
+    // 5 stars (weight 2.5) at salt 5, 3 stars (weight 0.5) at salt 2:
+    // (2.5*5 + 0.5*2) / 3 = 4.5
+    const tastes = learnTastes([c("a", 5, { salt: 5, crunch: 4 }), c("b", 3, { salt: 2, crunch: 4 })]);
+    expect(tastes.crisps).toEqual({ salt: 4.5, crunch: 4 });
+  });
+
+  it("ignores snacks you didn't enjoy", () => {
+    const tastes = learnTastes([c("a", 4, { salt: 5 }), c("b", 4, { salt: 5 }), c("c", 1, { salt: 1 })]);
+    expect(tastes.crisps).toEqual({ salt: 5 });
+  });
+
+  it("needs two liked check-ins with sliders before guessing a type", () => {
+    expect(learnTastes([c("a", 5, { salt: 5 }), c("b", 5, {})])).toEqual({});
+    expect(learnTastes([c("a", 5, { salt: 5 }), c("b", 2, { salt: 1 })])).toEqual({});
+  });
+
+  it("keeps each type separate", () => {
+    const tastes = learnTastes([
+      c("a", 5, { spice: 5 }),
+      c("b", 5, { spice: 5 }),
+      c("x", 5, { spice: 1 }, "chocolate"),
+      c("y", 5, { spice: 1 }, "chocolate"),
+    ]);
+    expect(tastes).toEqual({ crisps: { spice: 5 }, chocolate: { spice: 1 } });
+  });
+
+  it("only averages a slider over the check-ins that rated it", () => {
+    const tastes = learnTastes([c("a", 5, { salt: 4, crunch: 5 }), c("b", 3, { salt: 4 })]);
+    expect(tastes.crisps).toEqual({ salt: 4, crunch: 5 });
+  });
+});
+
+describe("effectiveTastes", () => {
+  it("uses sliders you set over learned ones, and learned ones for other types", () => {
+    const set = { crisps: { salt: 1 } };
+    const learned = { crisps: { salt: 5 }, chocolate: { sweet: 4 } };
+    expect(effectiveTastes(set, learned)).toEqual({ crisps: { salt: 1 }, chocolate: { sweet: 4 } });
+  });
+});
+
+describe("closestFavourite", () => {
+  const favs = [
+    { id: "vinegar", name: "Salt and Vinegar", category: "crisps", averages: { salt: 5, tang: 5, crunch: 4 } },
+    { id: "cheese", name: "Cheese and Onion", category: "crisps", averages: { salt: 3, tang: 2, crunch: 4 } },
+    { id: "dairy", name: "Dairy Milk", category: "chocolate", averages: { salt: 5, tang: 5, crunch: 4 } },
+  ];
+
+  it("picks the favourite of the same type with the most alike bars", () => {
+    expect(closestFavourite({ category: "crisps", averages: { salt: 4.6, tang: 4.8, crunch: 4 } }, favs)).toEqual({
+      id: "vinegar",
+      name: "Salt and Vinegar",
+    });
+  });
+
+  it("gives no reason when nothing is alike enough", () => {
+    expect(closestFavourite({ category: "crisps", averages: { salt: 1, tang: 5, crunch: 1 } }, favs)).toBeNull();
+  });
+
+  it("never reaches across snack types", () => {
+    expect(closestFavourite({ category: "nuts", averages: { salt: 5, tang: 5, crunch: 4 } }, favs)).toBeNull();
   });
 });

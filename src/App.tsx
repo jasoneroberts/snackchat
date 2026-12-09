@@ -16,6 +16,7 @@ import { Stats } from "./pages/Stats";
 import { Privacy, Terms } from "./pages/Legal";
 import { DietCheck } from "./pages/DietCheck";
 import { Explore } from "./pages/Explore";
+import { WantToTry } from "./pages/WantToTry";
 import { Feed } from "./pages/Feed";
 import { Group } from "./pages/Group";
 import { Groups } from "./pages/Groups";
@@ -292,6 +293,10 @@ export function App() {
     tab = mine ? "/me" : "";
     title = mine ? "Your snacks" : `${triedBy}'s snacks`;
     page = <TriedSnacks username={triedBy} isMe={mine} />;
+  } else if (path === "/want-to-try") {
+    tab = "/explore";
+    title = line(voice, "title.wantToTry");
+    page = <WantToTry />;
   } else if (path === "/snacks") {
     title = "All snacks";
     page = <AllSnacks />;

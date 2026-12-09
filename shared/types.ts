@@ -66,6 +66,24 @@ export interface SnackPage {
   attributes: Record<string, number>;
   rank: { position: number; of: number } | null;
   checkins: FeedItem[];
+  /** Just for the viewer: have they had it, is it on their Want to try list, how well it fits their taste. */
+  forYou: { tried: boolean; saved: boolean; match: number | null; learned: boolean };
+}
+
+/** A snack on your Want to try list. `from` is whose check-in you saved it from, if any. */
+export interface SavedSnack extends SnackSummary {
+  from: string | null;
+}
+
+/** A snack people in your squads rated highly that you haven't had. */
+export interface SquadPick {
+  snack: SnackSummary;
+  raters: { username: string; overall: number }[]; // best first
+}
+
+export interface WantToTryPage {
+  saved: SavedSnack[];
+  squadPicks: SquadPick[];
 }
 
 export interface ProfilePage {
@@ -204,12 +222,18 @@ export interface Suggestion {
   avg: number; // overall rating
   count: number; // check-ins
   averages: Record<string, number>; // everyone's average for each slider
+  /** "Because you loved X": your favourite of the same type with the most alike bars, if any. */
+  because: { id: string; name: string } | null;
+  /** True when it was matched on taste learned from your check-ins, not sliders you set. */
+  learned: boolean;
 }
 
 export interface ExplorePage {
   tastes: Record<string, Preferences>; // by snack type id; types you haven't set are missing
+  /** Taste worked out from your check-ins, per type (worker/lib/explore.ts learnTastes). */
+  learned: Record<string, Preferences>;
   suggestions: Suggestion[];
-  saved: SnackSummary[];
+  saved: SavedSnack[]; // your Want to try list
   discarded: SnackSummary[]; // "Ignore"d suggestions, newest first
 }
 

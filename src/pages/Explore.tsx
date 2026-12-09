@@ -12,14 +12,16 @@ import { oneOf, useViewState } from "../lib/viewState";
 import { useVoice } from "../lib/voice";
 import { SwipeSafeRange } from "../components/SwipeSafeRange";
 
-type Panel = "taste" | "saved" | "rejected" | null;
+type Panel = "taste" | "rejected" | null;
 
 /**
  * Explore (lad mode's "The Hunt"): pick a snack type and get the snacks whose
  * community averages are closest to your taste for that type. Each type has
- * its own taste, so you can like hot crisps and mild chocolate. Your taste,
- * your saved list and your rejected list sit behind three small buttons, so
- * the suggestions get the screen.
+ * its own taste, so you can like hot crisps and mild chocolate. A type you
+ * haven't set a taste for uses the one learned from your check-ins
+ * (worker/lib/explore.ts learnTastes), so suggestions show up without any
+ * setup. Your taste, your Want to try list and your ignored list sit behind
+ * three small buttons, so the suggestions get the screen.
  */
 export function Explore() {
   const { t, voice } = useVoice();
@@ -27,7 +29,7 @@ export function Explore() {
   const [error, setError] = useState<string | null>(null);
   // All snacks the first time; after that, remembered on this phone.
   const [filter, setFilter] = useViewState("explore.category", "");
-  const [panel, setPanel] = useViewState<Panel>("explore.panel", null, oneOf<Panel>("taste", "saved", "rejected", null));
+  const [panel, setPanel] = useViewState<Panel>("explore.panel", null, oneOf<Panel>("taste", "rejected", null));
   const [diets, setDiets] = useDiets();
   const category = filterFor(voice, filter);
   const types = filterTypes(category); // null = every type
@@ -56,7 +58,7 @@ export function Explore() {
     setData({
       ...data,
       suggestions: data.suggestions.filter((x) => x.snack.id !== s.snack.id),
-      saved: choice === "saved" ? [s.snack, ...data.saved] : data.saved,
+      saved: choice === "saved" ? [{ ...s.snack, from: null }, ...data.saved] : data.saved,
       discarded: choice === "discarded" ? [s.snack, ...data.discarded] : data.discarded,
     });
     try {
@@ -67,14 +69,10 @@ export function Explore() {
     }
   };
 
-  // Take a snack off your saved or rejected list, so it can be suggested again.
+  // Take a snack off your ignored list, so it can be suggested again.
   const forget = async (snack: SnackSummary) => {
     if (!data) return;
-    setData({
-      ...data,
-      saved: data.saved.filter((x) => x.id !== snack.id),
-      discarded: data.discarded.filter((x) => x.id !== snack.id),
-    });
+    setData({ ...data, discarded: data.discarded.filter((x) => x.id !== snack.id) });
     try {
       await api(`/explore/${encodeURIComponent(snack.id)}`, { method: "DELETE" });
       load();
@@ -88,7 +86,10 @@ export function Explore() {
 
   // Types in this filter, in pill order, and which of them have a taste set.
   const inFilter = TYPE_ORDER.filter((id) => !types || types.includes(id));
-  const canSuggest = inFilter.some((id) => data.tastes[id]);
+  // Sliders you set win; types you haven't set use the taste learned from your check-ins.
+  const tastes = { ...data.learned, ...data.tastes };
+  const canSuggest = inFilter.some((id) => tastes[id]);
+  const anyLearned = data.suggestions.some((s) => s.learned);
   const editing = panel === "taste";
 
   return (
@@ -106,9 +107,9 @@ export function Explore() {
           {t("explore.yourTaste")}
           {single ? ` (${single.short})` : ""}
         </button>
-        <button type="button" className={panel === "saved" ? "pill on" : "pill"} aria-expanded={panel === "saved"} onClick={() => toggle("saved")}>
-          {t("explore.saved")} <span className="pill-count">{data.saved.length}</span>
-        </button>
+        <Link href="/want-to-try" className="pill">
+          {t("title.wantToTry")} <span className="pill-count">{data.saved.length}</span>
+        </Link>
         <button type="button" className={panel === "rejected" ? "pill on" : "pill"} aria-expanded={panel === "rejected"} onClick={() => toggle("rejected")}>
           {t("explore.rejected")} <span className="pill-count">{data.discarded.length}</span>
         </button>
@@ -119,20 +120,12 @@ export function Explore() {
           key={category}
           choices={inFilter}
           tastes={data.tastes}
+          learned={data.learned}
           onCancel={() => setPanel(null)}
           onSaved={() => {
             setPanel(null);
             load();
           }}
-        />
-      )}
-
-      {panel === "saved" && (
-        <SnackList
-          snacks={data.saved}
-          empty={`Nothing yet. Tap "${t("explore.save")}" on a suggestion to keep it here.`}
-          onRemove={forget}
-          withCheckIn
         />
       )}
 
@@ -153,6 +146,7 @@ export function Explore() {
             <div>
               <h2 className="section-title">{t("explore.suggestions")}</h2>
               <p className="small muted no-margin">Closest to your taste, from everyone's ratings. Snacks you've had are left out.</p>
+              {anyLearned && <p className="small muted learned-note">{t("explore.learnedNote")}</p>}
             </div>
             <DietFilter
               diets={diets}
@@ -173,7 +167,7 @@ export function Explore() {
               <>
                 <CompareKey />
                 {data.suggestions.map((s) => (
-                  <SuggestionCard key={s.snack.id} s={s} prefs={data.tastes[s.snack.category] ?? {}} onChoose={(c) => choose(s, c)} />
+                  <SuggestionCard key={s.snack.id} s={s} prefs={tastes[s.snack.category] ?? {}} onChoose={(c) => choose(s, c)} />
                 ))}
               </>
             )}
@@ -181,7 +175,8 @@ export function Explore() {
         ) : (
           <div className="empty">
             <p className="muted">
-              Say what you like in {filterShort(category) ?? "a snack type"} and the suggestions show up here.
+              Say what you like in {filterShort(category) ?? "a snack type"} and the suggestions show up here. Or just
+              rate a couple you enjoy and we'll work it out.
             </p>
             <button type="button" className="button" onClick={() => setPanel("taste")}>
               {t("explore.setTaste")}
@@ -199,11 +194,13 @@ export function Explore() {
 function TastePanel({
   choices,
   tastes,
+  learned,
   onCancel,
   onSaved,
 }: {
   choices: string[];
   tastes: ExplorePage["tastes"];
+  learned: ExplorePage["learned"];
   onCancel: () => void;
   onSaved: () => void;
 }) {
@@ -220,9 +217,22 @@ function TastePanel({
           ))}
         </div>
       )}
-      <PreferenceEditor key={type} category={type} initial={tastes[type] ?? null} onCancel={onCancel} onSaved={onSaved} />
+      <PreferenceEditor
+        key={type}
+        category={type}
+        initial={tastes[type] ?? roundTaste(learned[type]) ?? null}
+        fromCheckins={!tastes[type] && !!learned[type]}
+        onCancel={onCancel}
+        onSaved={onSaved}
+      />
     </div>
   );
+}
+
+/** A learned taste (4.3, 2.8...) rounded to whole slider steps, to start the editor from. */
+function roundTaste(taste: Preferences | undefined): Preferences | null {
+  if (!taste) return null;
+  return Object.fromEntries(Object.entries(taste).map(([k, v]) => [k, v == null ? v : Math.round(v)]));
 }
 
 function SnackList({
@@ -288,6 +298,11 @@ function SuggestionCard({
         </span>
         <span className="match-badge">{Math.round(s.match * 100)}%</span>
       </Link>
+      {s.because && (
+        <p className="small muted suggestion-why">
+          {t("explore.because", { category: s.snack.category, vars: { name: s.because.name } })}
+        </p>
+      )}
       <CompareBars attributes={attributesFor(s.snack.category)} mine={prefs} theirs={s.averages} />
       <div className="suggestion-buttons">
         <button type="button" className="button small" onClick={() => onChoose("saved")}>
@@ -305,11 +320,13 @@ function SuggestionCard({
 function PreferenceEditor({
   category,
   initial,
+  fromCheckins = false,
   onCancel,
   onSaved,
 }: {
   category: string;
   initial: Preferences | null;
+  fromCheckins?: boolean;
   onCancel?: () => void;
   onSaved: () => void;
 }) {
@@ -344,6 +361,7 @@ function PreferenceEditor({
         <p className="small muted">
           Slide each one to what you like in {getCategory(category)?.short}. All the way left means you don't mind.
         </p>
+        {fromCheckins && <p className="small muted">We've started you off from the ones you rated well.</p>}
       </div>
       {sliders.map((a) => {
         const v = prefs[a.key];
